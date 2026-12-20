@@ -26,7 +26,7 @@ export interface Chunk {
   colliders: Prop[];
 }
 
-const COLLIDE: Record<string, number> = { pillar: 0.75, ruinwall: 0, rock: 0.8, shrine: 1.1, arch: 0, crystal: 0.6, lantern: 0.3 };
+const COLLIDE: Record<string, number> = { pillar: 0.75, ruinwall: 0, rock: 0.8, shrine: 1.1, arch: 0, crystal: 0.6, lantern: 0.3, follicle: 0.95, glomerulus: 1.0 };
 
 /**
  * Composition rules: props come in themed clusters ("vignettes") rather than uniform scatter, so the world reads
@@ -47,8 +47,11 @@ export function generateChunk(cx: number, cy: number, seed: number, biome: Biome
   const vignettes = Math.floor(rng.range(2.2, 4.6) * density);
   for (let v = 0; v < vignettes; v++) {
     const vx = ox + rng.range(2, CHUNK - 2), vy = oy + rng.range(2, CHUNK - 2);
-    const theme = rng.weighted(['colonnade', 'grove', 'outcrop', 'shrine', 'boneyard', 'pond'], (t) => {
+    const theme = rng.weighted(['colonnade', 'grove', 'outcrop', 'shrine', 'boneyard', 'pond', 'rugae', 'follicles', 'nephron'], (t) => {
       switch (t) {
+        case 'rugae': return (w.fold ?? 0) + (w.pit ?? 0) * 0.3;
+        case 'follicles': return (w.follicle ?? 0);
+        case 'nephron': return (w.glomerulus ?? 0);
         case 'colonnade': return (w.pillar ?? 0) + (w.ruinwall ?? 0) * 0.5;
         case 'grove': return (w.mushroom ?? 0) + (w.root ?? 0) * 0.5;
         case 'outcrop': return (w.rock ?? 0) + (w.crystal ?? 0);
@@ -58,6 +61,31 @@ export function generateChunk(cx: number, cy: number, seed: number, biome: Biome
       }
     })!;
     switch (theme) {
+      case 'rugae': { // stomach: parallel mucosal folds with gastric pits in the valleys between them
+        const ang = rng.angle(), n = rng.int(3, 6), gap = rng.range(1.3, 1.8);
+        for (let k = 0; k < n; k++) {
+          const off = (k - (n - 1) / 2) * gap;
+          add('fold', vx + Math.cos(ang + 1.57) * off, vy + Math.sin(ang + 1.57) * off, rng.range(0.8, 1.3), ang + rng.range(-0.15, 0.15));
+          if (k < n - 1) for (let j = 0; j < rng.int(1, 3); j++) {
+            const along = rng.range(-1.6, 1.6), o2 = off + gap * 0.5;
+            add('pit', vx + Math.cos(ang + 1.57) * o2 + Math.cos(ang) * along, vy + Math.sin(ang + 1.57) * o2 + Math.sin(ang) * along, rng.range(0.6, 1.1));
+          }
+        }
+        break;
+      }
+      case 'follicles': { // spleen: white-pulp follicles around a central arteriole, threaded by red-pulp sinusoids
+        add('follicle', vx, vy, rng.range(1.0, 1.4));
+        for (let k = 0; k < rng.int(2, 5); k++) { const a = rng.angle(), d = rng.range(2.2, 3.4); add('follicle', vx + Math.cos(a) * d, vy + Math.sin(a) * d, rng.range(0.45, 0.8)); }
+        for (let k = 0; k < rng.int(1, 3); k++) add('root', vx + rng.range(-2.5, 2.5), vy + rng.range(-2.5, 2.5), rng.range(0.8, 1.5));
+        for (let k = 0; k < 6; k++) add('grass', vx + rng.range(-3.5, 3.5), vy + rng.range(-3.5, 3.5), rng.range(0.6, 1.2));
+        break;
+      }
+      case 'nephron': { // kidney: a glomerulus with its tubules, sometimes a crystal (kidney stone) nearby
+        add('glomerulus', vx, vy, rng.range(0.9, 1.25));
+        for (let k = 0; k < rng.int(2, 4); k++) { const a = rng.angle(); add('root', vx + Math.cos(a) * 2.2, vy + Math.sin(a) * 2.2, rng.range(1.0, 1.6), a); }
+        if (rng.chance(w.crystal ?? 0)) add('crystal', vx + rng.range(-3, 3), vy + rng.range(-3, 3), rng.range(0.4, 0.8));
+        break;
+      }
       case 'colonnade': {
         const ang = rng.angle(), n = rng.int(2, 5), gap = rng.range(2.6, 3.6);
         for (let k = 0; k < n; k++) {

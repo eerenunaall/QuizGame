@@ -5,7 +5,7 @@
 import type { L } from './abilities.ts';
 import type { Stats } from './mutations.ts';
 
-export const BALANCE_VERSION = 'b10';
+export const BALANCE_VERSION = 'b11';
 
 export const RUN = {
   bossTimes: [270, 540, 810] as const, // 4:30, 9:00, 13:30
@@ -26,6 +26,11 @@ export const PLAYER = {
   invuln: 0.45,
   accelSmall: 22,
   accelLarge: 9,
+  // slime handling: speeding up is quick, letting go glides; heading rotates at a capped rate (arcs, not snaps)
+  glide: 0.6,        // braking accel as a fraction of accel
+  turnSmall: 17,     // rad/s at low mass
+  turnLarge: 8,      // rad/s at max mass
+  crawlPulse: 0.07,  // amoeboid surge: ±7 % speed rhythm along the path
   baseRadius: 0.62,
   massCap: 420,
   massDecay: 0.022, // fraction of excess mass lost per second
@@ -105,7 +110,7 @@ export interface MetaUpgradeDef { id: string; name: L; ranks: number; cost: numb
 /** Permanent upgrades are intentionally small and capped — a first run must be winnable with none. */
 export const META_UPGRADES: MetaUpgradeDef[] = [
   { id: 'm_might', ranks: 5, cost: [30, 60, 110, 180, 280], perRank: { might: 0.03 }, name: { en: 'Old Venom', tr: 'Eski Zehir' } },
-  { id: 'm_hp', ranks: 5, cost: [25, 50, 90, 150, 240], perRank: { maxHp: 0.05 }, name: { en: 'Sap Reserves', tr: 'Özsu Rezervi' } },
+  { id: 'm_hp', ranks: 5, cost: [25, 50, 90, 150, 240], perRank: { maxHp: 0.05 }, name: { en: 'Plasma Reserves', tr: 'Plazma Rezervi' } },
   { id: 'm_haste', ranks: 4, cost: [40, 90, 160, 260], perRank: { cooldown: 0.02 }, name: { en: 'Heartbeat', tr: 'Kalp Atışı' } },
   { id: 'm_speed', ranks: 3, cost: [30, 70, 140], perRank: { moveSpeed: 0.03 }, name: { en: 'Slick Path', tr: 'Kaygan Yol' } },
   { id: 'm_magnet', ranks: 3, cost: [20, 50, 100], perRank: { magnet: 0.1 }, name: { en: 'Scent Trail', tr: 'Koku İzi' } },

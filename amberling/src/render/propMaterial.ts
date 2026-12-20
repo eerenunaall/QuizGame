@@ -68,7 +68,12 @@ export function makePropMaterial(opts: { roughness?: number; metalness?: number;
         varying vec3 vWPos;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float pulse = 0.75 + 0.25 * sin(uTime * 1.3 + vWPos.x * 0.7 + vWPos.z * 0.5);
-        totalEmissiveRadiance += diffuseColor.rgb * uGlowTint * vGlow * pulse * uGlowPulse * 1.7;`);
+        totalEmissiveRadiance += diffuseColor.rgb * uGlowTint * vGlow * pulse * uGlowPulse * 1.7;
+        {
+          // wet living tissue: light scatters under the surface — a warm inner glow and a bright translucent rim
+          float pNdv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+          totalEmissiveRadiance += diffuseColor.rgb * (0.06 + pow(1.0 - pNdv, 2.5) * 0.45);
+        }`);
   };
   m.customProgramCacheKey = () => 'prop-' + glow.getHexString() + (opts.roughness ?? 0.85);
   return m;

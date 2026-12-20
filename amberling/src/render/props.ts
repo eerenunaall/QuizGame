@@ -50,7 +50,23 @@ function displace(geo: THREE.BufferGeometry, fn: (p: THREE.Vector3) => void): TH
     pos.setXYZ(i, tmpP.x, tmpP.y, tmpP.z);
   }
   geo.computeVertexNormals();
+  if (!geo.index) smoothNormals(geo);
   return geo;
+}
+
+/** Smooth normals for non-indexed geometry: average face normals of coincident vertices (organic, not chiselled). */
+function smoothNormals(geo: THREE.BufferGeometry) {
+  const pos = geo.attributes.position, nor = geo.attributes.normal;
+  const acc = new Map<string, THREE.Vector3>();
+  const key = (i: number) => `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`;
+  for (let i = 0; i < pos.count; i++) {
+    const k = key(i);
+    let a = acc.get(k); if (!a) { a = new THREE.Vector3(); acc.set(k, a); }
+    a.x += nor.getX(i); a.y += nor.getY(i); a.z += nor.getZ(i);
+  }
+  for (const a of acc.values()) a.normalize();
+  for (let i = 0; i < pos.count; i++) { const a = acc.get(key(i))!; nor.setXYZ(i, a.x, a.y, a.z); }
+  nor.needsUpdate = true;
 }
 
 const C = (hex: number) => new THREE.Color(hex);
@@ -61,8 +77,8 @@ export interface PropPalette { stoneA: THREE.Color; stoneB: THREE.Color; moss: T
 export function paletteFor(b: BiomeDef): PropPalette {
   return {
     stoneA: C(b.stoneA).multiplyScalar(1.5), stoneB: C(b.stoneB).multiplyScalar(1.3), moss: C(b.moss).multiplyScalar(1.3), crack: C(b.crack),
-    bone: C(0xd8cbb0), wood: C(0x3a2a20), cap: b.id === 'caldera' ? C(0x8a2a1a) : b.id === 'glasshollow' ? C(0x4a3aa0) : C(0x2a6a6a),
-    capGlow: b.id === 'caldera' ? C(0xffa040) : b.id === 'glasshollow' ? C(0xc0a0ff) : C(0x6affe0),
+    bone: C(0xd8cbb0), wood: b.id === 'kidney' ? C(0xc8806a) : b.id === 'stomach' ? C(0x7a3a28) : b.cells ? C(0x5a0e18) : C(0x3a2a20), cap: b.id === 'caldera' ? C(0x8a2a1a) : b.id === 'glasshollow' ? C(0x4a3aa0) : C(0x9a3a50),
+    capGlow: b.id === 'caldera' ? C(0xffa040) : b.id === 'glasshollow' ? C(0xc0a0ff) : C(0xffb0c0),
   };
 }
 
@@ -84,8 +100,7 @@ export function rockVariant(pal: PropPalette, seed: number): THREE.BufferGeometr
   const sx = r.range(0.8, 1.4), sy = r.range(0.55, 1.0), sz = r.range(0.8, 1.3);
   displace(g, (p) => {
     const n = fbm(p.x * 1.6 + seed, p.y * 1.6 + p.z * 1.3, 4, seed);
-    const facet = Math.round(n * 5) / 5; // chiselled planes
-    const k = 0.72 + facet * 0.5;
+    const k = 0.78 + n * 0.42; // soft, swollen tissue lumps (no chiselled planes)
     p.multiplyScalar(k);
     p.x *= sx; p.y *= sy; p.z *= sz;
     if (p.y < -0.05) p.y = -0.05 + (p.y + 0.05) * 0.15; // sink into ground
@@ -207,29 +222,23 @@ export function mushroomVariant(pal: PropPalette, seed: number): THREE.BufferGeo
 }
 
 export function grassVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  // villi / cilia: soft, glossy finger-like projections with rounded tips that sway in the flow
   const r = new Rng(seed);
-  const blades: THREE.BufferGeometry[] = [];
-  const n = r.int(12, 22);
-  const tip = mix(pal.moss, C(0xd8ffb0), 0.35);
+  const parts: THREE.BufferGeometry[] = [];
+  const n = r.int(7, 13);
+  const tip = mix(pal.moss, C(0xffd0c8), 0.45);
   for (let i = 0; i < n; i++) {
-    const h = r.range(0.35, 0.95), w = r.range(0.04, 0.08);
-    const g = new THREE.BufferGeometry();
-    const bx = r.range(-0.5, 0.5), bz = r.range(-0.5, 0.5), a = r.angle(), lean = r.range(0.05, 0.3);
-    const ca = Math.cos(a), sa = Math.sin(a);
-    const pts = [
-      [-w, 0], [w, 0], [-w * 0.6, h * 0.5], [w * 0.6, h * 0.5], [0, h],
-    ];
-    const verts: number[] = [];
-    const tri = (p: number[][]) => { for (const q of p) { const t = q[1] / h; verts.push(bx + q[0] * ca + lean * t * t * sa, q[1], bz + q[0] * sa + lean * t * t * ca); } };
-    tri([pts[0], pts[1], pts[2]]); tri([pts[1], pts[3], pts[2]]); tri([pts[2], pts[3], pts[4]]);
-    g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-    g.computeVertexNormals();
-    // normals point up-ish so blades shade like a soft canopy instead of flickering
-    const nor = g.attributes.normal;
-    for (let k = 0; k < nor.count; k++) nor.setXYZ(k, nor.getX(k) * 0.3, 1, nor.getZ(k) * 0.3);
-    blades.push(paint(g, (p) => mix(pal.moss.clone().multiplyScalar(0.35), tip, p.y / 0.7), (p) => (p.y > 0.6 && seed % 3 === 0 ? 0.25 : 0), (p) => p.y / 0.75));
+    const h = r.range(0.3, 0.8), rad = r.range(0.035, 0.065);
+    const bx = r.range(-0.5, 0.5), bz = r.range(-0.5, 0.5), a = r.angle(), lean = r.range(0.05, 0.25);
+    const g = new THREE.CylinderGeometry(rad * 0.85, rad * 1.15, h, 6, 4, true);
+    g.translate(0, h / 2, 0);
+    const cap = new THREE.SphereGeometry(rad * 1.05, 6, 4);
+    cap.translate(0, h, 0);
+    const bend = (geo: THREE.BufferGeometry) => displace(geo, (p) => { const t = p.y / h; p.x += Math.cos(a) * lean * t * t; p.z += Math.sin(a) * lean * t * t; p.x += bx; p.z += bz; });
+    parts.push(paint(bend(g), (p) => mix(pal.moss.clone().multiplyScalar(0.45), tip, p.y / h), () => 0, (p) => p.y / 0.75));
+    parts.push(paint(bend(cap), () => tip.clone(), () => (seed % 3 === 0 ? 0.2 : 0.05), () => h / 0.75));
   }
-  return merge(blades);
+  return merge(parts);
 }
 
 export function crystalVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
@@ -344,6 +353,93 @@ export function lanternVariant(pal: PropPalette, seed: number): THREE.BufferGeom
   ]);
 }
 
+
+// ---------------------------------------------------------------------------------------------- organ anatomy
+/** Stomach rugae: a long, soft mucosal fold (≈4 m), wavy along its length, glistening with mucus on top. */
+export function foldVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const g = new THREE.CapsuleGeometry(0.42, 3.6, 8, 14);
+  g.rotateZ(Math.PI / 2);
+  const ph = r.range(0, 6), amp = r.range(0.15, 0.3);
+  displace(g, (p) => {
+    p.z += Math.sin(p.x * 1.3 + ph) * amp;
+    p.y = p.y * 0.62 * (0.85 + 0.15 * Math.sin(p.x * 2.1 + ph)) + 0.1;
+    if (p.y < 0) p.y *= 0.2;
+    const n = fbm(p.x * 2.5 + seed, p.z * 2.5, 2, seed);
+    p.y += (n - 0.5) * 0.06;
+  });
+  return paint(g, (p) => mix(pal.stoneB, mix(pal.moss, C(0xffc8b0), 0.25), p.y * 2.2 + 0.1).multiplyScalar(0.9 + fbm(p.x * 4, p.z * 4, 2, seed) * 0.4),
+    (p) => (p.y > 0.32 ? 0.08 : 0));
+}
+
+/** A gastric pit: a crater in the mucosa with acid glowing at the bottom. */
+export function pitVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const rim = new THREE.TorusGeometry(0.32, 0.12, 8, 18);
+  rim.rotateX(Math.PI / 2); rim.scale(1, 0.55, 1); rim.translate(0, 0.04, 0);
+  displace(rim, (p) => { p.y += (fbm(p.x * 5 + seed, p.z * 5, 2, seed) - 0.5) * 0.05; });
+  const pool = new THREE.CircleGeometry(0.26, 16); pool.rotateX(-Math.PI / 2); pool.translate(0, 0.03, 0);
+  const bub: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < r.int(1, 3); k++) { const b = new THREE.SphereGeometry(r.range(0.03, 0.06), 6, 4); b.translate(r.range(-0.12, 0.12), 0.06, r.range(-0.12, 0.12)); bub.push(paint(b, () => C(0xf0ffb0), () => 1.2)); }
+  return merge([
+    paint(rim, (p) => mix(pal.stoneB, pal.moss, p.y * 6 + 0.3)),
+    paint(pool, () => pal.crack.clone().multiplyScalar(0.6), () => 1.4),
+    ...bub,
+  ]);
+}
+
+/** Spleen white-pulp follicle: a pale, lumpy ball of lymphocytes wrapped around a central arteriole. */
+export function follicleVariant(_pal: PropPalette, seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  const core = new THREE.IcosahedronGeometry(0.75, 3);
+  displace(core, (p) => {
+    const n = fbm(p.x * 3 + seed, p.y * 3 + p.z * 2, 3, seed);
+    p.multiplyScalar(0.85 + n * 0.35);
+    p.y = p.y * 0.8 + 0.5;
+  });
+  parts.push(paint(core, (p, n) => mix(C(0x8a5a8a), C(0xf2e4f4), 0.55 + n.y * 0.35 + (fbm(p.x * 9, p.z * 9, 2, seed) - 0.5) * 0.5),
+    (p) => (fbm(p.x * 11 + 3, p.z * 11 + p.y * 7, 2, seed) > 0.68 ? 0.5 : 0.04)));
+  // lymphocytes budding on the surface
+  for (let k = 0; k < 9; k++) {
+    const a = r.angle(), e = r.range(0.1, 1.1);
+    const b = new THREE.SphereGeometry(r.range(0.07, 0.13), 8, 6);
+    b.translate(Math.cos(a) * Math.cos(e) * 0.72, 0.5 + Math.sin(e) * 0.58, Math.sin(a) * Math.cos(e) * 0.72);
+    parts.push(paint(b, () => C(0xe8e0ff), () => 0.25));
+  }
+  // the central arteriole entering from the floor
+  const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(1.4, 0.02, 0.3), new THREE.Vector3(0.9, 0.12, 0.15), new THREE.Vector3(0.45, 0.35, 0)]);
+  parts.push(paint(new THREE.TubeGeometry(curve, 12, 0.07, 6), () => C(0xb0182a), () => 0.15));
+  return merge(parts);
+}
+
+/** Kidney glomerulus: a knot of capillary loops sitting in the cup of Bowman's capsule, with its two arterioles. */
+export function glomerulusVariant(_pal: PropPalette, seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  const cup = new THREE.SphereGeometry(0.95, 22, 12, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.58);
+  cup.translate(0, 0.62, 0);
+  displace(cup, (p) => { p.y = Math.max(0.02, p.y); });
+  parts.push(paint(cup, (p) => mix(C(0x6a2a24), C(0xe8c0b0), (p.y - 0.02) * 1.6)));
+  // the tuft: a single long capillary looping back on itself
+  const pts: THREE.Vector3[] = [];
+  for (let k = 0; k < 26; k++) {
+    const a = k * 2.39996, y = 0.25 + r.range(0, 0.6);
+    const rr = 0.25 + r.range(0, 0.35) * Math.sin((y - 0.2) * 3);
+    pts.push(new THREE.Vector3(Math.cos(a) * rr, y + 0.2, Math.sin(a) * rr));
+  }
+  parts.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, 'centripetal'), 220, 0.075, 6, true),
+    (p) => mix(C(0x8a0a1a), C(0xff4a5a), p.y - 0.3), () => 0.22));
+  for (const s of [-1, 1]) { // afferent / efferent arterioles
+    const c = new THREE.CatmullRomCurve3([new THREE.Vector3(s * 0.2, 0.45, 0.1), new THREE.Vector3(s * 0.55, 0.3, 0.75), new THREE.Vector3(s * 0.8, 0.04, 1.6)]);
+    parts.push(paint(new THREE.TubeGeometry(c, 10, s < 0 ? 0.1 : 0.075, 6), () => C(s < 0 ? 0xc01a2a : 0x8a1030), () => 0.1));
+  }
+  // the proximal tubule leaving the capsule
+  const t = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.15, -0.85), new THREE.Vector3(0.4, 0.12, -1.5), new THREE.Vector3(-0.2, 0.1, -2.1), new THREE.Vector3(0.3, 0.08, -2.7)]);
+  parts.push(paint(new THREE.TubeGeometry(t, 20, 0.14, 8), () => C(0xd89a80)));
+  return merge(parts);
+}
+
 /** Puddles are flat discs rendered with a mirror-like material. */
 export function puddleVariant(seed: number): THREE.BufferGeometry {
   const r = new Rng(seed);
@@ -361,7 +457,7 @@ export function puddleVariant(seed: number): THREE.BufferGeometry {
   return g;
 }
 
-export const PROP_TYPES = ['rock', 'pillar', 'ruinwall', 'arch', 'mushroom', 'grass', 'crystal', 'bones', 'shrine', 'root', 'lantern'] as const;
+export const PROP_TYPES = ['rock', 'pillar', 'ruinwall', 'arch', 'mushroom', 'grass', 'crystal', 'bones', 'shrine', 'root', 'lantern', 'fold', 'pit', 'follicle', 'glomerulus'] as const;
 
 export function buildVariants(type: string, pal: PropPalette, count: number, seedBase: number): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [];
@@ -379,6 +475,10 @@ export function buildVariants(type: string, pal: PropPalette, count: number, see
       case 'shrine': out.push(shrineVariant(pal, s)); break;
       case 'root': out.push(rootVariant(pal, s)); break;
       case 'lantern': out.push(lanternVariant(pal, s)); break;
+      case 'fold': out.push(foldVariant(pal, s)); break;
+      case 'pit': out.push(pitVariant(pal, s)); break;
+      case 'follicle': out.push(follicleVariant(pal, s)); break;
+      case 'glomerulus': out.push(glomerulusVariant(pal, s)); break;
     }
   }
   return out;

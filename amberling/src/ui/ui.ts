@@ -185,7 +185,7 @@ export class UI {
     const wrap = el('div', 'screen interactive');
     wrap.style.justifyContent = 'flex-start';
     const tw = el('div', 'title-wrap');
-    tw.append(el('h1', 'logo', 'AMBER<span class="drip">L</span>ING'), el('p', 'tagline', esc(t('tagline'))));
+    tw.append(el('h1', 'logo', 'A<span class="drip">L</span>YU'), el('p', 'tagline', esc(t('tagline'))));
     tw.append(
       this.btn('▶  ' + t('play'), 'primary', () => this.showSetup()),
       this.btn('🎨  ' + t('collection'), '', () => this.showCollection()),
@@ -571,7 +571,7 @@ export class UI {
     const c = el('div', 'chest interactive');
     c.appendChild(el('div', 'cocoon'));
     const title = el('h1', '', esc(t('chest')));
-    title.style.cssText = 'margin:0;font-size:clamp(24px,4vw,40px);color:var(--amber-hi);text-shadow:0 0 20px rgba(255,150,30,.8)';
+    title.style.cssText = 'margin:0;font-size:clamp(24px,4vw,40px);color:var(--amber-hi);text-shadow:0 0 20px rgba(255,80,60,.8)';
     c.appendChild(title);
     const items = el('div', 'chest-items');
     rewards.forEach((r, i) => {

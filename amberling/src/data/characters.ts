@@ -17,13 +17,13 @@ export interface CharacterDef {
 
 export const CHARACTERS: CharacterDef[] = [
   { id: 'pip', startAbility: 'spit', baseHp: 120, baseSpeed: 5.2, baseMass: 10, stats: {}, splitCost: 0.5, defaultSkin: 'amber', unlock: null,
-    name: { en: 'Pip', tr: 'Pip' }, desc: { en: 'A curious drop of amber. Balanced, hungry, adorable.', tr: 'Meraklı bir kehribar damlası. Dengeli, aç, sevimli.' } },
+    name: { en: 'Alyu', tr: 'Alyu' }, desc: { en: 'A red blood cell who refused to just carry oxygen. Antibody shield, crystal sword, six sticky feet.', tr: 'Sadece oksijen taşımayı reddeden bir alyuvar. Antikor kalkanı, kristal kılıç, altı yapışkan ayak.' } },
   { id: 'molasses', startAbility: 'pulse', baseHp: 150, baseSpeed: 4.6, baseMass: 14, stats: { armor: 1, knockback: 0.25, moveSpeed: -0.05 }, splitCost: 0.45, defaultSkin: 'molasses', unlock: 'q_survive5',
-    name: { en: 'Molasses', tr: 'Pekmez' }, desc: { en: 'Thick, slow and very hard to move. Heavy body slams.', tr: 'Koyu, yavaş ve yerinden oynatması çok zor. Ağır gövde darbeleri.' } },
+    name: { en: 'Macro', tr: 'Makro' }, desc: { en: 'A macrophage — "big eater". Slow, heavy, swallows germs whole.', tr: 'Bir makrofaj — "büyük yiyici". Yavaş, ağır, mikropları bütün yutar.' } },
   { id: 'fizz', startAbility: 'static', baseHp: 80, baseSpeed: 6.1, baseMass: 8, stats: { cooldown: 0.1, moveSpeed: 0.1, crit: 0.05 }, splitCost: 0.55, defaultSkin: 'fizz', unlock: 'q_level20',
-    name: { en: 'Fizz', tr: 'Fıs' }, desc: { en: 'Carbonated and twitchy. Fast, fragile, electric.', tr: 'Gazlı ve seğirmeli. Hızlı, kırılgan, elektrikli.' } },
+    name: { en: 'Neutro', tr: 'Nötro' }, desc: { en: 'A neutrophil, always first to the infection. Fast, fragile, electric.', tr: 'Bir nötrofil; enfeksiyona hep ilk o yetişir. Hızlı, kırılgan, elektrikli.' } },
   { id: 'clot', startAbility: 'volatile', baseHp: 110, baseSpeed: 5.0, baseMass: 11, stats: { fragments: 2, siphon: 0.05, growth: 0.15 }, splitCost: 0.35, defaultSkin: 'clot', unlock: 'q_gardener',
-    name: { en: 'Clot', tr: 'Pıhtı' }, desc: { en: 'Something went wrong in the tree. Splits cheaply, feeds on everything.', tr: 'Ağaçta bir şeyler ters gitti. Ucuza bölünür, her şeyden beslenir.' } },
+    name: { en: 'Platelet', tr: 'Trombo' }, desc: { en: 'A platelet — really a cell fragment. Splits cheaply, plugs every wound.', tr: 'Bir trombosit — aslında bir hücre parçası. Ucuza bölünür, her yarayı tıkar.' } },
 ];
 export const CHARACTER_BY_ID: Record<string, CharacterDef> = Object.fromEntries(CHARACTERS.map((c) => [c.id, c]));
 
@@ -40,13 +40,15 @@ export interface SkinDef {
   roughness: number;
   unlock: string | null;
   creepy?: boolean; // adds stitches / extra eyes
+  dimple?: number;  // red-blood-cell crown dimple (0..1)
+  glyphs?: number;  // antibody marks on the skin (0..1, default 1)
 }
 
 export const SKINS: SkinDef[] = [
-  { id: 'amber', body: 0xff9a1f, core: 0xffd27a, rim: 0xffe9b0, ior: 1.45, iridescence: 0.15, transmission: 1, roughness: 0.08, unlock: null, name: { en: 'Amber', tr: 'Kehribar' } },
-  { id: 'molasses', body: 0x8a3a10, core: 0xff8a3a, rim: 0xffb070, ior: 1.5, iridescence: 0.05, transmission: 0.85, roughness: 0.12, unlock: null, name: { en: 'Molasses', tr: 'Pekmez' } },
-  { id: 'fizz', body: 0x3ad8ff, core: 0xd0fbff, rim: 0xffffff, ior: 1.33, iridescence: 0.6, transmission: 1, roughness: 0.04, unlock: null, name: { en: 'Soda', tr: 'Gazoz' } },
-  { id: 'clot', body: 0xb0101e, core: 0xff5a4a, rim: 0xffa0a0, ior: 1.42, iridescence: 0.1, transmission: 0.95, roughness: 0.1, unlock: null, creepy: true, name: { en: 'Clot', tr: 'Pıhtı' } },
+  { id: 'amber', body: 0xe0141e, core: 0xff6a5a, rim: 0xffc0b8, ior: 1.45, iridescence: 0.15, transmission: 0.55, roughness: 0.06, dimple: 1, unlock: null, name: { en: 'Erythro Red', tr: 'Alyuvar Kırmızısı' } },
+  { id: 'molasses', body: 0xd8c8f0, core: 0x9a6aff, rim: 0xffffff, ior: 1.5, iridescence: 0.05, transmission: 0.85, roughness: 0.12, unlock: null, name: { en: 'Macrophage', tr: 'Makrofaj' } },
+  { id: 'fizz', body: 0xc8f0ff, core: 0x6ab0ff, rim: 0xffffff, ior: 1.33, iridescence: 0.6, transmission: 1, roughness: 0.04, unlock: null, name: { en: 'Neutrophil', tr: 'Nötrofil' } },
+  { id: 'clot', body: 0xf0d070, core: 0xffa040, rim: 0xfff0c0, ior: 1.42, iridescence: 0.1, transmission: 0.95, roughness: 0.1, unlock: null, creepy: true, name: { en: 'Platelet', tr: 'Trombosit' } },
   { id: 'honeyglass', body: 0xffc43a, core: 0xfff2b0, rim: 0xffffff, ior: 1.52, iridescence: 0.45, transmission: 1, roughness: 0.02, unlock: 'q_kills1000', name: { en: 'Honey Glass', tr: 'Bal Camı' } },
   { id: 'glacier', body: 0x5ab0ff, core: 0xe0f4ff, rim: 0xe8ffff, ior: 1.31, iridescence: 0.35, transmission: 1, roughness: 0.06, unlock: 'q_freeze', name: { en: 'Glacier Resin', tr: 'Buzul Reçinesi' } },
   { id: 'voidtar', body: 0x2a1040, core: 0xb05aff, rim: 0xd8a0ff, ior: 1.6, iridescence: 0.9, transmission: 0.8, roughness: 0.05, unlock: 'q_devourer', name: { en: 'Void Tar', tr: 'Boşluk Katranı' } },

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Stage, QUALITY, type QualityName, type Quality } from './render/stage.ts';
 import { Environment } from './render/environment.ts';
 import { Amberling } from './render/amber.ts';
+import { GelField } from './render/gelfield.ts';
 import { CreatureRenderer } from './render/creatures.ts';
 import { EntityRenderer } from './render/entities.ts';
 import { BossRenderer } from './render/bossview.ts';
@@ -62,7 +63,10 @@ let state: State = 'menu';
 let world: World | null = null;
 let env: Environment | null = null;
 let envKey = '';
+let gel: GelField | null = null;
+const lastTrail = new THREE.Vector2(NaN, NaN);
 const amber = new Amberling();
+const heroSky = new THREE.Color(), heroGround = new THREE.Color();
 stage.scene.add(amber.root);
 
 // ------------------------------------------------------------------------------------------------- presentation pools
@@ -79,15 +83,22 @@ const flashes = new FlashLights(quality.name === 'low' || quality.name === 'batt
 const gameGroup = new THREE.Group();
 gameGroup.add(gibs.group, creatures.group, entities.group, bossView.group, sparks.points, goo.points, rings.group, decals.mesh);
 stage.scene.add(gameGroup);
-goo.onLand = (x, z, s, r, g, b) => { if (Math.random() < 0.5) decals.add(x, z, s * 2.2, tmpC.setRGB(r * 0.8, g * 0.8, b * 0.8), 10); };
+goo.onLand = (x, z, s, r, g, b) => {
+  // landed goo joins the floor gel: the hero's red into its channel, everything else is microbe slime
+  if (gel) gel.splat(x, z, s * 2.0, 0.22, r > g * 1.8 && r > b * 1.5 ? 0 : 1);
+  else if (Math.random() < 0.5) decals.add(x, z, s * 2.2, tmpC.setRGB(r * 0.8, g * 0.8, b * 0.8), 10);
+};
 const tmpC = new THREE.Color();
 // the creature's own trace: sticky footprints that fade, and drips from its tail / snapping strands
 const prints = new Decals(quality.name === 'battery' ? 36 : 120);
 gameGroup.add(prints.mesh);
-const PRINT = new THREE.Color(0x8a4a12);
-amber.onFootPlant = (x, z, size) => { if (state !== 'menu') prints.add(x, z, size, PRINT, 2.6); };
+const PRINT = new THREE.Color(0x4a060c);
+amber.onFootPlant = (x, z, size, impact) => {
+  if (gel) gel.splat(x, z, size * 1.9, 0.4 + Math.min(0.4, impact * 0.25), 0);
+  else if (state !== 'menu') prints.add(x, z, size, PRINT, 2.6);
+};
 amber.onDrip = (x, y, z, size) => goo.emit(x, y, z, (Math.random() - 0.5) * 0.4, -0.5, (Math.random() - 0.5) * 0.4, 0.9, size * 2.2, AMBER_DRIP, 14, 0.5, false);
-const AMBER_DRIP = new THREE.Color(0xffa62b);
+const AMBER_DRIP = new THREE.Color(0xd8202a);
 entities.trail = (x, y, z, c, size) => sparks.emit(x, y, z, 0, 0.3, 0, 0.16, size, c, 0, 4);
 
 // ------------------------------------------------------------------------------------------------- ui
@@ -137,6 +148,10 @@ function ensureEnv(biomeId: string, layout: WorldLayout, key: string) {
   const biome = BIOME_BY_ID[biomeId] ?? BIOME_BY_ID.mossgrave;
   env = new Environment(stage.renderer, stage.scene, biome, layout, { shadows: quality.shadows, shadowSize: quality.shadowSize, propRadius: quality.propRadius, motes: quality.motes, lanternLights: quality.lanternLights, variants: quality.variants });
   envKey = key;
+  gel?.dispose();
+  // the living gel layer (battery mode falls back to cheap footprint decals)
+  gel = quality.name === 'battery' ? null : new GelField(env.gel, quality.name === 'low' ? 128 : 256);
+  lastTrail.set(NaN, NaN);
 }
 
 // ------------------------------------------------------------------------------------------------- run lifecycle
@@ -182,7 +197,7 @@ function startRun(mode: RunMode, seed: string) {
   const skin = params.get('skin') ?? sel.skin;
   amber.setSkin(SKIN_BY_ID[skin] ?? SKIN_BY_ID.amber, sel.accessory);
   amber.revive();
-  sparks.clear(); goo.clear(); gibs.clear();
+  sparks.clear(); goo.clear(); gibs.clear(); gel?.clear(stage.renderer);
   ui.clearFloating();
   acc = 0; hitStop = 0; timeScale = 1; timeScaleTarget = 1; resultsShown = false; deathCause = ''; overT = 0;
   runStartedAt = performance.now();
@@ -243,7 +258,7 @@ function toMenu() {
   audio.boss = false;
   audio.intensity = 0;
   ui.showHud(false, false);
-  sparks.clear(); goo.clear(); gibs.clear();
+  sparks.clear(); goo.clear(); gibs.clear(); gel?.clear(stage.renderer);
   amber.revive();
   amber.setSkin(SKIN_BY_ID[save.selected.skin] ?? SKIN_BY_ID.amber, save.selected.accessory);
   ui.showTitle();
@@ -272,8 +287,7 @@ const C = (h: number) => new THREE.Color(h);
 const abilColor = ABILITIES.map((a) => C(a.color));
 const enemyColor = ENEMIES.map((e) => C(e.color).lerp(C(0xffffff), 0.15));
 const enemyGoo = ENEMIES.map((e) => C(e.accent).lerp(C(e.color), 0.5));
-const BUTTON = [C(0x1a1412), C(0x6a1a20), C(0x1a2a4a), C(0xd8c8a8)];
-const AMBER = C(0xffa62b), WHITE = C(0xffffff), HEAL = C(0x8aff7a), ICE = C(0xbfe8ff), RED = C(0xff3a2a), PURPLE = C(0xb07aff), GOLD = C(0xffd27a);
+const AMBER = C(0xff4a3a), WHITE = C(0xffffff), HEAL = C(0x8aff7a), ICE = C(0xbfe8ff), RED = C(0xff3a2a), PURPLE = C(0xb07aff), GOLD = C(0xffd27a);
 const EXPLO = [AMBER, C(0xff5a2a), PURPLE, C(0xff8a2a), GOLD, RED];
 const proj = new THREE.Vector3();
 
@@ -310,10 +324,10 @@ function handleFx(e: FxEvent) {
       const col = enemyGoo[ty] ?? AMBER;
       if (!engulf) {
         creatures.kill(ty, e.x, e.y, Math.random() * Math.PI * 2);
+        gel?.splat(e.x, e.y, (ENEMIES[ty]?.radius ?? 0.5) * 1.2, 0.36, 1);
         if (distToPlayer(e.x, e.y) < 18) {
           const body = enemyColor[ty] ?? WHITE;
           for (let k = 0; k < 2; k++) gibs.spawn(1, e.x, e.y, 0.07 + Math.random() * 0.05, body);
-          if (Math.random() < 0.4) gibs.spawn(0, e.x, e.y, 0.09, BUTTON[(Math.random() * BUTTON.length) | 0]);
         }
       }
       goo.burst(e.x, e.y, engulf ? 5 : 9, engulf ? 3 : 5, col, 0.28 + e.a * 0.2, 0.9, { y: 0.5, up: 1.2, gravity: 14, drag: 1.2, decal: true });
@@ -327,7 +341,7 @@ function handleFx(e: FxEvent) {
         amber.gulp(e.x, e.y, e.a > 0.6);
         audio.play('gulp', 1, pan(e.x));
       } else audio.play('kill', 1, pan(e.x));
-      if (Math.random() < 0.6) decals.add(e.x, e.y, 0.6 + e.a * 1.4, tmpC.copy(col).multiplyScalar(0.7), 12);
+      if (!gel && Math.random() < 0.6) decals.add(e.x, e.y, 0.6 + e.a * 1.4, tmpC.copy(col).multiplyScalar(0.7), 12);
       break;
     }
     case Fx.Absorb: amber.gulp(e.x, e.y, e.c > 0); break;
@@ -379,8 +393,8 @@ function handleFx(e: FxEvent) {
       audio.play('explode', Math.min(1.5, e.a / 2), pan(e.x));
       break;
     }
-    case Fx.Shoot: if (e.s === 'spit' || e.s === 'barrage' || e.s === 'spines' || e.s === 'homing') audio.play('shoot', 1); break;
-    case Fx.Lash: entities.lash(e.x, e.y, e.a, e.b, e.c === 1, ABILITY_BY_ID[e.s]?.color ?? 0xff7aa8); audio.play('lash'); break;
+    case Fx.Shoot: if (e.c === 0) amber.attack(w.player.facing, 0.45); if (e.s === 'spit' || e.s === 'barrage' || e.s === 'spines' || e.s === 'homing') audio.play('shoot', 1); break;
+    case Fx.Lash: amber.attack(e.b, 1); entities.lash(e.x, e.y, e.a, e.b, e.c === 1, ABILITY_BY_ID[e.s]?.color ?? 0xff7aa8); audio.play('lash'); break;
     case Fx.Pulse: {
       const col = e.b === 1 ? PURPLE : abilColor[ABILITIES.findIndex((a) => a.id === 'pulse')] ?? AMBER;
       rings.spawn(e.x, e.y, e.a, col, 0.45);
@@ -569,6 +583,17 @@ function frame(dtReal: number, draw = true) {
   const scale = stage.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(stage.camera.fov / 2)));
   sparks.uniforms.uScale.value = scale; goo.uniforms.uScale.value = scale;
   env!.update(dt, time, stage.focus);
+  if (amber.sdf && env) amber.sdf.setKeyFromCamera(stage.camera, heroSky.set(env.biome.ambient).multiplyScalar(0.9), heroGround.set(env.biome.hemiGround).multiplyScalar(0.8));
+  if (gel && env) {
+    env.gel.uGelColA.value.copy(amber.gelColor);
+    entities.setFragSkin(amber.gelColor);
+    // the body drags a thin film that bridges footprints into one merged trail; fragments smear their own
+    if (Number.isNaN(lastTrail.x) || Math.abs(lastTrail.x - px) + Math.abs(lastTrail.y - pz) > 4) lastTrail.set(px, pz);
+    if (p.alive && Math.hypot(lastTrail.x - px, lastTrail.y - pz) > 0.12) { gel.smear(lastTrail.x, lastTrail.y, px, pz, p.radius * 0.42, 0.15, 0); lastTrail.set(px, pz); }
+    const F = w.frags;
+    for (let i = 0; i < F.count; i++) gel.splat(F.x[i], F.y[i], 0.22 + Math.sqrt(F.mass[i]) * 0.09, visualDt * 3.2, 0);
+    gel.update(stage.renderer, visualDt, stage.focus.x, stage.focus.z);
+  }
   if (state === 'playing') flushDamageNumbers(visualDt);
   ui.updateFloating(dt);
   ui.updateHud(w, fpsAvg, save.settings.showFps);
@@ -604,6 +629,7 @@ document.addEventListener('visibilitychange', () => {
 
 // ------------------------------------------------------------------------------------------------- boot
 amber.setSkin(SKIN_BY_ID[params.get('skin') ?? save.selected.skin] ?? SKIN_BY_ID.amber, save.selected.accessory);
+amber.setSdf(params.get('hero') !== 'legacy');
 ui.showTitle();
 if (params.has('autoplay') || params.has('play')) {
   const mode = (params.get('mode') as RunMode) ?? 'normal';

@@ -27,24 +27,26 @@ export interface BiomeDef {
   // enemy weight multipliers by id
   enemyMul: Record<string, number>;
   particles: number;  // ambient floating motes colour
+  cells?: number;     // drifting red blood cells (0..1 density) for the bloodstream biome
+  puddleTint?: number; // body fluid in the puddles (plasma, gastric acid, filtrate)
 }
 
 export const BIOMES: BiomeDef[] = [
   {
     id: 'mossgrave', unlock: null,
-    name: { en: 'Mossgrave Ruins', tr: 'Yosunmezar Harabeleri' },
-    desc: { en: 'Drowned temples where the old tree bled.', tr: 'Yaşlı ağacın kanadığı batık tapınaklar.' },
-    fog: 0x0d1a22, fogDensity: 0.028, sky: 0x0a141c, ambient: 0x3a5a70, ground: 0x0f1418, moon: 0xa8c8ff, moonIntensity: 2.2,
-    hemiGround: 0x1a2416, accentLight: 0x6affd8,
-    stoneA: 0x3a4248, stoneB: 0x262c31, moss: 0x3c5a2a, crack: 0x40ffc8, crackGlow: 0.35, puddles: 0.35,
-    props: { pillar: 1, ruinwall: 1, rock: 1.2, mushroom: 1.4, grass: 2.4, root: 1, crystal: 0.3, bones: 0.5, shrine: 0.15, puddle: 1, arch: 0.25, lantern: 0.4 },
+    name: { en: 'Bloodstream', tr: 'Kan Damarı' },
+    desc: { en: 'Your body has about 100,000 km of blood vessels — enough to circle the Earth more than twice.', tr: 'Vücudunda yaklaşık 100.000 km kan damarı var — Dünya\'nın etrafını iki kezden fazla dolaşacak kadar.' },
+    fog: 0x1c0408, fogDensity: 0.032, sky: 0x120205, ambient: 0x6a3040, ground: 0x1a0406, moon: 0xffd8d0, moonIntensity: 2.4,
+    hemiGround: 0x2a0608, accentLight: 0xff8a7a,
+    stoneA: 0x4a1620, stoneB: 0x2a0a12, moss: 0x5a1426, crack: 0xff3a4a, crackGlow: 0.5, puddles: 0.4,
+    props: { rock: 0.5, mushroom: 0, grass: 2.0, root: 1.1, puddle: 0.5, pillar: 0, ruinwall: 0, crystal: 0, bones: 0, shrine: 0, arch: 0, lantern: 0 },
     enemyMul: { weaver: 1.3, moth: 1.2 },
-    particles: 0x9affd8,
+    particles: 0xffb0a0, cells: 1, puddleTint: 0x8a3a10,
   },
   {
     id: 'glasshollow', unlock: 'q_devourer_seen',
-    name: { en: 'Glasshollow', tr: 'Camoyuk' },
-    desc: { en: 'A cave of singing crystal. Everything reflects.', tr: 'Şarkı söyleyen kristal bir mağara. Her şey yansır.' },
+    name: { en: 'Lungs', tr: 'Akciğer' },
+    desc: { en: 'About 480 million tiny air sacs (alveoli) swap oxygen into your blood.', tr: 'Yaklaşık 480 milyon minik hava kesesi (alveol) kanına oksijen verir.' },
     fog: 0x0e0c24, fogDensity: 0.026, sky: 0x0b0a1e, ambient: 0x4a4a90, ground: 0x10101c, moon: 0xc8b8ff, moonIntensity: 2.0,
     hemiGround: 0x141030, accentLight: 0xa07aff,
     stoneA: 0x2e3048, stoneB: 0x1c1d30, moss: 0x2a2a5a, crack: 0x8aa8ff, crackGlow: 0.5, puddles: 0.6,
@@ -54,14 +56,47 @@ export const BIOMES: BiomeDef[] = [
   },
   {
     id: 'caldera', unlock: 'q_win',
-    name: { en: 'Ember Caldera', tr: 'Kor Kalderası' },
-    desc: { en: 'Basalt and boiling sap. The air tastes of smoke.', tr: 'Bazalt ve kaynayan özsu. Hava duman tadında.' },
+    name: { en: 'Fever Front', tr: 'Ateş Cephesi' },
+    desc: { en: 'Inflamed tissue. Fever slows germs down and speeds your defenders up.', tr: 'İltihaplı doku. Ateş mikropları yavaşlatır, savunucularını hızlandırır.' },
     fog: 0x1c0e0a, fogDensity: 0.03, sky: 0x140806, ambient: 0x704030, ground: 0x140c0a, moon: 0xffb890, moonIntensity: 1.8,
     hemiGround: 0x2a1008, accentLight: 0xff6a2a,
     stoneA: 0x2a2422, stoneB: 0x161210, moss: 0x3a2010, crack: 0xff5a10, crackGlow: 0.9, puddles: 0.1,
     props: { pillar: 0.6, ruinwall: 0.5, rock: 2.0, mushroom: 0.3, grass: 0.4, root: 0.8, crystal: 0.6, bones: 1.2, shrine: 0.2, puddle: 0.3, arch: 0.15, lantern: 0.6 },
     enemyMul: { popcap: 1.6, ram: 1.4, bloat: 1.2 },
     particles: 0xffa060,
+  },
+  {
+    id: 'stomach', unlock: 'q_kills1000',
+    name: { en: 'Stomach', tr: 'Mide' },
+    desc: { en: 'Stomach acid (pH 1–2) kills most germs. The lining protects itself with mucus and replaces its surface cells every few days.', tr: 'Mide asidi (pH 1–2) çoğu mikrobu öldürür. Mide duvarı kendini mukusla korur ve yüzey hücrelerini birkaç günde bir yeniler.' },
+    fog: 0x1e0c06, fogDensity: 0.03, sky: 0x140804, ambient: 0x8a5030, ground: 0x1a0c06, moon: 0xffe0b0, moonIntensity: 2.3,
+    hemiGround: 0x2a1404, accentLight: 0xc8ff4a,
+    stoneA: 0x6a3024, stoneB: 0x3a160e, moss: 0x8a4a2a, crack: 0xb8ff3a, crackGlow: 0.55, puddles: 0.7,
+    props: { fold: 2.4, pit: 1.6, rock: 0.5, grass: 0.5, puddle: 1.6, mushroom: 0, root: 0.2, pillar: 0, ruinwall: 0, crystal: 0, bones: 0, shrine: 0, arch: 0, lantern: 0 },
+    enemyMul: { spitter: 1.4, bloat: 1.3 },
+    particles: 0xe8ff9a, puddleTint: 0x9ac81a,
+  },
+  {
+    id: 'spleen', unlock: 'q_gardener',
+    name: { en: 'Spleen', tr: 'Dalak' },
+    desc: { en: 'The spleen filters your blood: its red pulp removes worn-out red cells (they live about 120 days), its white pulp trains immune cells.', tr: 'Dalak kanını süzer: kırmızı pulpası ömrünü dolduran alyuvarları ayıklar (yaklaşık 120 gün yaşarlar), beyaz pulpası bağışıklık hücrelerini eğitir.' },
+    fog: 0x1a0612, fogDensity: 0.03, sky: 0x10030a, ambient: 0x6a3a6a, ground: 0x18040e, moon: 0xe8c8ff, moonIntensity: 2.3,
+    hemiGround: 0x2a0a20, accentLight: 0xc8a0ff,
+    stoneA: 0x5a1630, stoneB: 0x30081a, moss: 0x6a1a3a, crack: 0xff4a8a, crackGlow: 0.4, puddles: 0.3,
+    props: { follicle: 2.0, root: 1.2, rock: 0.7, grass: 1.0, puddle: 0.5, mushroom: 0, pillar: 0, ruinwall: 0, crystal: 0, bones: 0, shrine: 0, arch: 0, lantern: 0 },
+    enemyMul: { twin: 1.3, popcap: 1.3 },
+    particles: 0xe0c0ff, cells: 0.7,
+  },
+  {
+    id: 'kidney', unlock: 'q_level20',
+    name: { en: 'Kidney', tr: 'Böbrek' },
+    desc: { en: 'Your kidneys filter about 180 litres of plasma a day through tiny capillary knots called glomeruli; only 1–2 litres become urine.', tr: 'Böbreklerin glomerül denen minik kılcal yumaklarla günde yaklaşık 180 litre plazma süzer; bunun yalnızca 1–2 litresi idrar olur.' },
+    fog: 0x160a0a, fogDensity: 0.03, sky: 0x0e0606, ambient: 0x6a4a40, ground: 0x160a08, moon: 0xfff0d0, moonIntensity: 2.4,
+    hemiGround: 0x24100a, accentLight: 0xffe07a,
+    stoneA: 0x5a2a22, stoneB: 0x341410, moss: 0x6a3020, crack: 0xffd04a, crackGlow: 0.45, puddles: 0.5,
+    props: { glomerulus: 1.8, root: 1.6, crystal: 0.9, rock: 0.5, grass: 0.5, puddle: 0.8, mushroom: 0, pillar: 0, ruinwall: 0, bones: 0, shrine: 0, arch: 0, lantern: 0 },
+    enemyMul: { shell: 1.3, ram: 1.3 },
+    particles: 0xffe8a0, cells: 0.3, puddleTint: 0xd8a830,
   },
 ];
 export const BIOME_BY_ID: Record<string, BiomeDef> = Object.fromEntries(BIOMES.map((b) => [b.id, b]));

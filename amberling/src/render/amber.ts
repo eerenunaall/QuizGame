@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { SkinDef } from '../data/characters.ts';
 import { ResinLimbs } from './limbs.ts';
+import { HeroArms } from './arms.ts';
+import { SdfHero, ANTIBODY_ICE, type HeroPalette } from './sdfhero.ts';
 
 /**
  * THE AMBERLING — a living knot of tree resin that walks on six sticky tentacle legs (see limbs.ts).
@@ -36,13 +38,22 @@ const DEFORM_GLSL = /* glsl */ `
   uniform float uRipple;
   uniform vec4 uDent[4];   // xyz = local direction, w = amount (signed: + dent, − bulge)
   uniform float uDanger;
+  uniform float uDimple;   // 0 = plain cell, 1 = red-blood-cell dimple on the crown
   vec3 deform(vec3 p0) {
     vec3 p = p0;
     // resting shape: a plump resin bean carried on its legs — domed back, rounder belly, longer than wide,
     // the front (face) end a little fuller than the tail end
     p.y = p.y > 0.0 ? p.y * 0.98 : p.y * 0.84;
     p.xz *= 1.0 + 0.06 * (1.0 - p0.y * p0.y);
-    p.z *= 1.12 + 0.06 * p0.z;
+    p.z *= 1.06 + 0.04 * p0.z;
+    // erythrocyte dimple: a soft crater on the crown with a raised lip (the donut of a red blood cell)
+    {
+      float rr = dot(p0.xz, p0.xz);
+      float up = max(0.0, p0.y);
+      p.y -= uDimple * 0.5 * exp(-rr / 0.085) * up;
+      float lip = exp(-pow((sqrt(rr) - 0.42) / 0.16, 2.0)) * up;
+      p += p0 * uDimple * 0.07 * lip;
+    }
     // surface life: two layers of travelling ripples
     float r1 = sin(uTime * 3.1 + p0.x * 4.3 + p0.y * 2.7) * sin(uTime * 2.3 + p0.z * 3.9 - p0.y * 1.3);
     float r2 = sin(uTime * 7.0 + dot(p0, vec3(5.1, 3.7, -4.3)));
@@ -70,6 +81,35 @@ const DEFORM_GLSL = /* glsl */ `
     p.xz += uLean * h * h * 0.55;
     p *= 1.0 + uSwell;
     return p;
+  }
+`;
+
+/** Y-shaped antibody marks at a few fixed spots on the unit sphere (local body space). Returns 0..1 coverage. */
+const GLYPH_GLSL = /* glsl */ `
+  float sdSeg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+  float yGlyph(vec2 q) {
+    float d = sdSeg(q, vec2(0.0, -0.55), vec2(0.0, 0.0));
+    d = min(d, sdSeg(q, vec2(0.0, 0.0), vec2(-0.42, 0.5)));
+    d = min(d, sdSeg(q, vec2(0.0, 0.0), vec2(0.42, 0.5)));
+    // outline only (an engraved double line reads better than a filled stroke at this size)
+    float w = abs(d - 0.07);
+    return 1.0 - smoothstep(0.025, 0.06, w);
+  }
+  float antibodyGlyphs(vec3 n) {
+    float g = 0.0;
+    vec3 dirs[5];
+    dirs[0] = normalize(vec3(-0.75, 0.55, 0.36)); dirs[1] = normalize(vec3(0.8, 0.45, 0.4));
+    dirs[2] = normalize(vec3(0.0, 0.35, -0.95)); dirs[3] = normalize(vec3(-0.85, -0.1, -0.5)); dirs[4] = normalize(vec3(0.75, -0.05, -0.62));
+    for (int i = 0; i < 5; i++) {
+      vec3 d = dirs[i];
+      float c = dot(n, d);
+      if (c < 0.9) continue;
+      vec3 t1 = normalize(cross(vec3(0.0, 1.0, 0.0), d));
+      vec3 t2 = cross(d, t1);
+      vec2 q = vec2(dot(n, t1), dot(n, t2)) / 0.2;
+      g = max(g, yGlyph(q));
+    }
+    return g;
   }
 `;
 
@@ -107,6 +147,8 @@ export class Amberling {
     uRim: { value: new THREE.Color() },
     uCore: { value: new THREE.Color() },
     uFlash: { value: 0 },
+    uDimple: { value: 0 },
+    uGlyph: { value: 0 },
   };
   // springs
   private sx = new Spring(0, 140, 9);
@@ -126,6 +168,7 @@ export class Amberling {
   private time = 0;
   // face
   private face = new THREE.Group();
+  private irisMat = new THREE.MeshStandardMaterial({ color: 0x8a1a10, roughness: 0.25, emissive: 0x200402 });
   private eyes: { root: THREE.Group; white: THREE.Mesh; pupil: THREE.Mesh; shine: THREE.Mesh; brow: THREE.Mesh; side: number }[] = [];
   private third: THREE.Group | null = null;
   private mouth: THREE.Mesh;
@@ -149,11 +192,19 @@ export class Amberling {
   private stitches = new THREE.Group();
   private skin!: SkinDef;
   private deadT = -1;
+  private shoulderDir = new THREE.Vector3();
   // legs
   readonly limbs: ResinLimbs;
   private legMat: THREE.MeshPhysicalMaterial;
   private bodyY = new Spring(0.8, 120, 14);
   private plantKick = 0;
+  readonly arms: HeroArms;
+  /** hovering variant: no legs, no arm tubes — the shield and sword float beside the body */
+  private legless = false;
+  /** the SDF-raymarched antibody hero (replaces every mesh part of the body when on) */
+  sdf: SdfHero | null = null;
+  /** colour of the gel this skin leaves on the floor */
+  readonly gelColor = new THREE.Color(0xd0141e);
   /** forwarded from the legs: footprints / drips for the game's decal + particle systems */
   onFootPlant: ((x: number, z: number, size: number, impact: number) => void) | null = null;
   onDrip: ((x: number, y: number, z: number, size: number) => void) | null = null;
@@ -183,7 +234,7 @@ export class Amberling {
           vLocal = position;`)
         .replace('#include <begin_vertex>', 'vec3 transformed = dP;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform vec3 uCore; uniform float uFlash; uniform float uTime; varying vec3 vLocal;')
+        .replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform vec3 uCore; uniform float uFlash; uniform float uTime; uniform float uGlyph; varying vec3 vLocal;\n' + GLYPH_GLSL)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           {
             float ndv = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
@@ -195,6 +246,10 @@ export class Amberling {
             float band = sin(vLocal.y * 9.0 + uTime * 1.6 + sin(vLocal.x * 6.0 + uTime) * 1.5);
             totalEmissiveRadiance += uCore * smoothstep(0.85, 1.0, band) * 0.08 * core;
             totalEmissiveRadiance += vec3(1.0, 0.9, 0.85) * uFlash;
+            // engraved antibody (Y) marks: lighter skin with a soft glow, slowly pulsing
+            float g = antibodyGlyphs(normalize(vLocal)) * uGlyph;
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.6 + 0.1, g * 0.6);
+            totalEmissiveRadiance += (uRim * 0.8 + uCore * 0.5) * g * (0.8 + 0.25 * sin(uTime * 2.4));
           }`);
     };
     this.mat.customProgramCacheKey = () => 'amberling-body';
@@ -254,8 +309,12 @@ export class Amberling {
       const root = new THREE.Group();
       const w = new THREE.Mesh(new THREE.SphereGeometry(0.25, 20, 14), white);
       w.scale.set(1, 1.12, 0.55);
-      const p = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), black);
+      // iris (skin-tinted) with a black pupil inside it
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), this.irisMat);
       p.scale.set(1, 1.1, 0.45);
+      const pin = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), black);
+      pin.position.z = 0.07;
+      p.add(pin);
       const s = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), shineM);
       const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.16, 4, 8), browM);
       brow.rotation.z = Math.PI / 2;
@@ -297,7 +356,7 @@ export class Amberling {
     this.yawGroup.add(this.stitches);
 
     // ---- droplets for impacts ----
-    const dropMat = new THREE.MeshPhysicalMaterial({ color: 0xffa030, roughness: 0.05, clearcoat: 1, emissive: 0x401800, transmission: 0 });
+    const dropMat = new THREE.MeshPhysicalMaterial({ color: 0xffd0c8, roughness: 0.03, clearcoat: 1, emissive: 0x401010, transmission: 1, thickness: 0.35, ior: 1.4, attenuationColor: new THREE.Color(0xe0202a), attenuationDistance: 0.25 });
     for (let i = 0; i < 14; i++) {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), dropMat);
       m.visible = false;
@@ -323,7 +382,7 @@ export class Amberling {
         .replace('#include <color_fragment>', `#include <color_fragment>
           // resin pools darker and richer toward the feet (thicker, older, dirtier), bright honey near the body
           diffuseColor.rgb *= mix(1.05, 0.42, smoothstep(0.25, 1.0, vU));
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.0, 0.72, 0.45), smoothstep(0.5, 1.0, vU));`)
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.9, 0.72, 0.72), smoothstep(0.5, 1.0, vU));`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           {
             float ndv = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
@@ -338,17 +397,46 @@ export class Amberling {
     this.limbs.onDrip = (x, y, z, size) => this.onDrip?.(x, y, z, size);
     this.root.add(this.limbs.mesh);
     this.limbs.mesh.position.set(0, 0, 0);
+    this.arms = new HeroArms(this.legMat);
+    this.arms.shoulder = (side, out) => out.copy(this.deformCPU(this.shoulderDir.set(side * 0.93, 0.08, 0.36).normalize())).multiplyScalar(0.9);
+    this.yawGroup.add(this.arms.group);
+    this.root.add(this.arms.trail);
 
     this.light = new THREE.PointLight(0xffa040, 7, 9, 1.4);
     this.light.position.set(0, 0.6, 0);
     this.root.add(this.light);
   }
 
+  setSdf(on: boolean) {
+    if (on && !this.sdf) { this.sdf = new SdfHero(ANTIBODY_ICE); this.sdf.external = true; this.sdf.pitch = 0.55; this.root.add(this.sdf.root); }
+    if (this.sdf) this.sdf.root.visible = on;
+    const legacy = !on;
+    this.body.visible = legacy; this.face.visible = legacy; this.heart.visible = legacy && !this.skin?.dimple;
+    for (const b of this.bubbles) b.visible = legacy;
+    this.limbs.mesh.visible = legacy && !this.legless;
+    this.arms.group.visible = legacy; this.arms.trail.visible = legacy;
+    this.accessory.visible = legacy; this.stitches.visible = legacy;
+    if (on) this.legless = true;
+    if (on && this.skin) this.sdf!.setPalette(heroPalette(this.skin));
+  }
+
+  setLegless(on: boolean) {
+    this.legless = on;
+    this.limbs.mesh.visible = !on;
+    this.arms.setFloating(on);
+  }
+
   setSkin(skin: SkinDef, accessory: string) {
     this.skin = skin;
     const body = new THREE.Color(skin.body);
     this.mat.attenuationColor.copy(body);
-    this.mat.color.copy(new THREE.Color(1, 1, 1).lerp(body, 0.35));
+    // less transmissive skins read as glossy jelly: more of the body colour sits on the surface
+    this.mat.color.copy(new THREE.Color(1, 1, 1).lerp(body, Math.min(1, 0.35 + (1 - skin.transmission) * 1.3)));
+    this.uniforms.uDimple.value = skin.dimple ?? 0;
+    this.gelColor.copy(body).lerp(new THREE.Color(skin.core), 0.25).lerp(new THREE.Color(1, 1, 1), 0.12);
+    this.uniforms.uGlyph.value = skin.glyphs ?? 1;
+    this.heart.visible = !skin.dimple; // mature red blood cells have no nucleus
+    this.arms.setTint(body);
     this.mat.ior = skin.ior;
     this.mat.iridescence = skin.iridescence;
     this.mat.transmission = skin.transmission;
@@ -363,10 +451,12 @@ export class Amberling {
     this.legMat.roughness = Math.max(0.06, skin.roughness);
     for (const d of this.droplets) {
       const m = d.mesh.material as THREE.MeshPhysicalMaterial;
-      m.color.set(skin.body); m.emissive.set(skin.body).multiplyScalar(0.25);
+      m.color.set(0xffffff).lerp(body, 0.3); m.attenuationColor.copy(body); m.emissive.set(skin.body).multiplyScalar(0.12);
     }
+    this.irisMat.color.set(skin.dimple ? 0xa82010 : 0x3a2a60);
     this.buildAccessory(accessory);
     this.buildCreepy(!!skin.creepy);
+    if (this.sdf) { this.sdf.setPalette(heroPalette(skin)); this.heart.visible = false; this.accessory.visible = false; this.stitches.visible = false; }
   }
 
   private buildCreepy(on: boolean) {
@@ -454,6 +544,8 @@ export class Amberling {
   /** Directional impact (world xz direction the hit came FROM). */
   hit(fromX: number, fromZ: number, strength: number) {
     const local = this.toLocal(fromX, fromZ);
+    this.arms.brace();
+    this.sdf?.hit();
     const d = this.dents[this.dentIdx++ % 4];
     d.dir.set(local.x, 0.15, local.y).normalize();
     d.amt.x = 0; d.amt.v = 0; d.amt.kick(4.5 * strength);
@@ -471,9 +563,17 @@ export class Amberling {
     d.amt.x = 0; d.amt.v = 0; d.amt.kick(big ? -5 : -2.5); // bulge outward where it swallowed
     this.swell.kick(big ? 1.4 : 0.45);
     this.ripple.kick(0.35);
-    if (big || Math.random() < 0.4) this.trap();
+    if (!this.sdf && (big || Math.random() < 0.4)) this.trap();
     this.setEmotion(big ? 'satisfied' : 'hungry', big ? 0.9 : 0.35);
   }
+
+  /** Sword strike toward a world-space angle (sim convention: x = cos, z = sin). amp < 1 = a quick flick. */
+  attack(angle: number, amp = 1) {
+    const l = this.toLocal(this.root.position.x + Math.cos(angle), this.root.position.z + Math.sin(angle));
+    this.arms.attack(l.x, l.y, amp);
+    if (this.sdf) { this.sdf.aim(l.x, l.y); this.sdf.attack(amp < 1 ? (this.sdfSide = -this.sdfSide) : (l.x >= 0 ? 1 : -1)); }
+  }
+  private sdfSide = 1;
 
   levelUp() { this.swell.kick(2.2); this.squash.kick(4); this.ripple.kick(1.2); this.setEmotion('happy', 1.4); this.uniforms.uFlash.value = 0.4; }
   split() { this.squash.kick(-5); this.ripple.kick(1.5); this.splash(6, this.root.position.x + 1, this.root.position.z); this.setEmotion('surprise', 0.6); }
@@ -557,6 +657,10 @@ export class Amberling {
     if (this.plantKick > 0) { this.squash.kick(-0.9 * Math.min(1.5, this.plantKick)); this.bodyY.kick(-0.5 * Math.min(1.5, this.plantKick)); this.plantKick = 0; }
     const crouch = st.dangerDir && st.dangerDist < 2.5 ? 0.1 : 0;
     this.bodyY.target = (1.0 - crouch + this.limbs.bob * 0.09 + Math.sin(this.time * 2.1 + 1) * 0.015) * (moving ? 0.97 : 1);
+    if (this.legless) {
+      // hovering: slow buoyant bob, sinks a little when braking, rises when it speeds up
+      this.bodyY.target = 1.35 - crouch + Math.sin(this.time * 2.0) * 0.07 + (moving ? 0.05 : 0);
+    }
     if (this.deadT >= 0) {
       this.deadT += dt;
       this.squash.target = Math.max(0.45, 1 - this.deadT * 1.0);
@@ -591,11 +695,16 @@ export class Amberling {
     const bodyR = r * Amberling.BODY;
     this.yawGroup.position.y = this.bodyY.x * r * (0.55 + 0.45 * this.squash.x);
     this.yawGroup.scale.setScalar(bodyR);
-    this.limbs.update(dt, { x: st.x, z: st.z, yaw: this.yaw, vx: st.vx, vz: st.vz, r, bodyY: this.yawGroup.position.y, bodyScale: bodyR, dead: this.deadT >= 0 });
+    if (!this.legless) this.limbs.update(dt, { x: st.x, z: st.z, yaw: this.yaw, vx: st.vx, vz: st.vz, r, bodyY: this.yawGroup.position.y, bodyScale: bodyR, dead: this.deadT >= 0 });
     this.light.intensity = 5 + r * 3 + this.swell.x * 4;
     this.light.distance = 6 + r * 4;
     this.light.position.y = this.yawGroup.position.y + 0.2;
 
+    if (this.sdf) {
+      this.sdf.update(dt, 0, 0, this.faceYaw, st.vx, st.vz, bodyR / 0.5 * 0.72);
+      this.sdf.mesh.position.y += (this.bodyY.x - 1.35) * 0.6; // crouch / death sag
+      this.light.position.y = 1.2 * bodyR / 0.5;
+    } else this.arms.update(dt, Math.min(1, speed / 6), this.limbs.bob, this.deadT >= 0, this.root);
     this.updateInnards(dt);
     this.updateFace(dt, st, danger);
     this.updateDroplets(dt, r);
@@ -609,7 +718,14 @@ export class Amberling {
     out.y = out.y > 0 ? out.y * 0.98 : out.y * 0.84;
     const q = 1 + 0.06 * (1 - p.y * p.y);
     out.x *= q; out.z *= q;
-    out.z *= 1.12 + 0.06 * p.z;
+    out.z *= 1.06 + 0.04 * p.z;
+    const dim = u.uDimple.value;
+    if (dim > 0 && p.y > 0) {
+      const rr = p.x * p.x + p.z * p.z;
+      out.y -= dim * 0.5 * Math.exp(-rr / 0.085) * p.y;
+      const lip = Math.exp(-Math.pow((Math.sqrt(rr) - 0.42) / 0.16, 2)) * p.y;
+      out.x += p.x * dim * 0.07 * lip; out.y += p.y * dim * 0.07 * lip; out.z += p.z * dim * 0.07 * lip;
+    }
     const sq = Math.min(1.5, Math.max(0.6, u.uSquash.value));
     out.y *= sq; out.x /= Math.sqrt(sq); out.z /= Math.sqrt(sq);
     const sv = u.uStretch.value;
@@ -668,6 +784,13 @@ export class Amberling {
     else if (this.lookTimer <= 0) { this.lookTimer = 0.8 + Math.random() * 2; this.lookTarget.set((Math.random() - 0.5) * 1.4, (Math.random() - 0.3) * 0.8); }
     this.look.lerp(this.lookTarget, Math.min(1, dt * 10));
     const jitter = danger > 0.5 ? (Math.random() - 0.5) * 0.08 : 0;
+    if (this.sdf) {
+      const f = this.sdf;
+      f.open = Math.min(1, x.open) * blinkMul;
+      f.look.set(THREE.MathUtils.clamp(this.look.x + jitter, -1, 1), THREE.MathUtils.clamp(this.look.y * 0.6 + jitter, -0.6, 0.6));
+      f.smile = x.smile * 0.8; f.mouth = x.mouthOpen; f.angry = THREE.MathUtils.clamp(x.brow, -0.6, 1); f.brow = x.browY * 12; f.teeth = x.teeth;
+      return;
+    }
 
     for (const eye of this.eyes) {
       const az = localAz + eye.side * 0.36;
@@ -761,4 +884,15 @@ export class Amberling {
     this.accessory.position.copy(top);
     this.accessory.rotation.set(this.uniforms.uLean.value.y * 0.8, 0, -this.uniforms.uLean.value.x * 0.8);
   }
+}
+
+/** SDF hero palette from a skin: the skin's body is the deep (shadow) tone, its rim/core the lit tone and glow. */
+export function heroPalette(skin: SkinDef): HeroPalette {
+  if (skin.id === 'amber') return ANTIBODY_ICE;
+  const body = new THREE.Color(skin.body), core = new THREE.Color(skin.core);
+  const base = body.clone().lerp(new THREE.Color(1, 1, 1), 0.42);
+  const base2 = body.clone().multiplyScalar(0.55).lerp(new THREE.Color(0x2a1060), 0.25);
+  const hsl = { h: 0, s: 0, l: 0 }; body.getHSL(hsl);
+  const iris = new THREE.Color().setHSL((hsl.h + 0.5) % 1, 0.75, 0.42);
+  return { base: base.getHex(), base2: base2.getHex(), rim: new THREE.Color(skin.rim).getHex(), tip: core.getHex(), iris: iris.getHex(), ink: base2.clone().multiplyScalar(0.25).getHex() };
 }

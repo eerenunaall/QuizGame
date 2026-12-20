@@ -26,7 +26,7 @@ export interface PlayerState {
   x: number; y: number; px: number; py: number; vx: number; vy: number;
   hp: number; maxHp: number; mass: number; coreMass: number; radius: number;
   level: number; xp: number; xpNext: number;
-  invuln: number; alive: boolean; facing: number; speed: number;
+  invuln: number; alive: boolean; facing: number; speed: number; crawl: number;
   slowT: number; slowAmt: number; pullX: number; pullY: number;
   splitCd: number; lastHurtT: number; revives: number;
 }
@@ -130,7 +130,7 @@ export class World {
     const ch = this.character;
     this.player = {
       x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, hp: ch.baseHp, maxHp: ch.baseHp, mass: ch.baseMass, coreMass: ch.baseMass,
-      radius: PLAYER.baseRadius, level: 1, xp: 0, xpNext: xpForLevel(1), invuln: 1.5, alive: true, facing: Math.PI / 2,
+      radius: PLAYER.baseRadius, level: 1, xp: 0, xpNext: xpForLevel(1), invuln: 1.5, alive: true, facing: Math.PI / 2, crawl: 0,
       speed: ch.baseSpeed, slowT: 0, slowAmt: 0, pullX: 0, pullY: 0, splitCd: 0, lastHurtT: -9, revives: 0,
     };
     this.run = {
@@ -317,11 +317,33 @@ export class World {
     const tx = ix * spd, ty = iy * spd;
     const massK = clamp((p.mass - 10) / 120, 0, 1);
     const accel = PLAYER.accelSmall + (PLAYER.accelLarge - PLAYER.accelSmall) * massK;
-    const k = 1 - Math.exp(-accel * dt);
-    p.vx += (tx - p.vx) * k;
-    p.vy += (ty - p.vy) * k;
-    p.x += (p.vx + p.pullX) * dt;
-    p.y += (p.vy + p.pullY) * dt;
+    // slime handling: magnitude and heading are steered separately
+    const cur = Math.hypot(p.vx, p.vy), tgt = Math.hypot(tx, ty);
+    const accK = tgt >= cur ? accel : accel * PLAYER.glide;
+    let mag = cur + (tgt - cur) * (1 - Math.exp(-accK * dt));
+    if (tgt > 0.01 && cur > 0.9) {
+      const a0 = Math.atan2(p.vy, p.vx), a1 = Math.atan2(ty, tx);
+      let da = a1 - a0;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      const turn = PLAYER.turnSmall + (PLAYER.turnLarge - PLAYER.turnSmall) * massK;
+      const step = clamp(da, -turn * dt, turn * dt);
+      // a near-reversal also bleeds speed: the body squashes against its own momentum before it swings around
+      if (Math.abs(da) > 2.5) mag *= 1 - Math.min(0.5, dt * 3);
+      const a = a0 + step;
+      p.vx = Math.cos(a) * mag; p.vy = Math.sin(a) * mag;
+    } else if (tgt > 0.01) {
+      // from (almost) standing still: start straight toward the input, no wind-up
+      const k = 1 - Math.exp(-accel * dt);
+      p.vx += (tx - p.vx) * k; p.vy += (ty - p.vy) * k;
+    } else if (cur > 1e-4) {
+      p.vx *= mag / cur; p.vy *= mag / cur;
+    }
+    // amoeboid crawl: a gentle surge/settle rhythm tied to distance travelled (averages out to the same speed)
+    p.crawl += Math.hypot(p.vx, p.vy) * dt * 0.9;
+    const surge = 1 + PLAYER.crawlPulse * Math.sin(p.crawl * Math.PI * 2);
+    p.x += (p.vx * surge + p.pullX) * dt;
+    p.y += (p.vy * surge + p.pullY) * dt;
     p.pullX *= Math.exp(-dt * 6); p.pullY *= Math.exp(-dt * 6);
     if (il > 0.1) p.facing = Math.atan2(iy, ix);
     this.tmpPos.x = p.x; this.tmpPos.y = p.y;

@@ -190,6 +190,13 @@ export class EntityRenderer {
   private zones: THREE.InstancedMesh;
   private zAttr: THREE.InstancedBufferAttribute;
   private frag: THREE.InstancedMesh;
+  private fragMat!: THREE.MeshPhysicalMaterial;
+  /** tint the split fragments with the hero's skin */
+  setFragSkin(body: THREE.Color) {
+    this.fragMat.attenuationColor.copy(body);
+    this.fragMat.color.setRGB(1, 1, 1).lerp(body, 0.3);
+    this.fragMat.emissive.copy(body);
+  }
   private fragEyes: THREE.InstancedMesh;
   private orbs: THREE.InstancedMesh;
   private buds: THREE.InstancedMesh;
@@ -246,7 +253,13 @@ export class EntityRenderer {
     this.zones.renderOrder = 0;
 
     // fragments: mini amber drops with beady eyes
-    const fm = new THREE.MeshPhysicalMaterial({ color: 0xff9a1f, emissive: 0xff7a10, emissiveIntensity: 0.35, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.05, transmission: 0, sheen: 0.3, sheenColor: new THREE.Color(0xffe0a0) });
+    // liquid glass: refracts the floor and the gel behind it, tinted by depth (Beer–Lambert via attenuation)
+    const fm = new THREE.MeshPhysicalMaterial({
+      color: 0xffd0cc, emissive: 0xff3a2a, emissiveIntensity: 0.12, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.03,
+      transmission: 1, thickness: 0.9, ior: 1.42, attenuationColor: new THREE.Color(0xe0202a), attenuationDistance: 0.45,
+      iridescence: 0.25, iridescenceIOR: 1.3, specularIntensity: 1, envMapIntensity: 1.6, dispersion: 0.2,
+    });
+    this.fragMat = fm;
     const fg = new THREE.SphereGeometry(1, 16, 12); fg.scale(1, 0.85, 1); fg.translate(0, 0.85, 0);
     this.frag = inst(fg, fm, caps.frags, false);
     this.fragEyes = inst(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0x0a0503 }), caps.frags * 2, false);
