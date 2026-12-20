@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { SkinDef } from '../data/characters.ts';
+import { ResinLimbs } from './limbs.ts';
 
 /**
- * THE AMBERLING — a living drop of tree resin.
+ * THE AMBERLING — a living knot of tree resin that walks on six sticky tentacle legs (see limbs.ts).
  *
  * Body: refractive "liquid glass" (MeshPhysicalMaterial transmission) whose surface is deformed in the vertex shader
  * by a small set of spring-driven parameters (volume-preserving stretch, squash, lean, dents, swell, ripple).
@@ -37,9 +38,11 @@ const DEFORM_GLSL = /* glsl */ `
   uniform float uDanger;
   vec3 deform(vec3 p0) {
     vec3 p = p0;
-    // resting droplet: soft dome on top, flatter belly that "sits" on the ground
-    p.y = p.y > 0.0 ? p.y * 1.06 : p.y * 0.74;
+    // resting shape: a plump resin bean carried on its legs — domed back, rounder belly, longer than wide,
+    // the front (face) end a little fuller than the tail end
+    p.y = p.y > 0.0 ? p.y * 0.98 : p.y * 0.84;
     p.xz *= 1.0 + 0.06 * (1.0 - p0.y * p0.y);
+    p.z *= 1.12 + 0.06 * p0.z;
     // surface life: two layers of travelling ripples
     float r1 = sin(uTime * 3.1 + p0.x * 4.3 + p0.y * 2.7) * sin(uTime * 2.3 + p0.z * 3.9 - p0.y * 1.3);
     float r2 = sin(uTime * 7.0 + dot(p0, vec3(5.1, 3.7, -4.3)));
@@ -85,6 +88,8 @@ interface Droplet { mesh: THREE.Mesh; p: THREE.Vector3; v: THREE.Vector3; t: num
 interface Trapped { mesh: THREE.Object3D; t: number; life: number; spin: THREE.Vector3; home: THREE.Vector3 }
 
 export class Amberling {
+  /** visual body radius relative to the collision radius (the legs fill out the rest of the footprint) */
+  static readonly BODY = 0.8;
   readonly root = new THREE.Group();      // world position
   readonly yawGroup = new THREE.Group();  // body yaw toward motion
   readonly body: THREE.Mesh;
@@ -144,6 +149,14 @@ export class Amberling {
   private stitches = new THREE.Group();
   private skin!: SkinDef;
   private deadT = -1;
+  // legs
+  readonly limbs: ResinLimbs;
+  private legMat: THREE.MeshPhysicalMaterial;
+  private bodyY = new Spring(0.8, 120, 14);
+  private plantKick = 0;
+  /** forwarded from the legs: footprints / drips for the game's decal + particle systems */
+  onFootPlant: ((x: number, z: number, size: number, impact: number) => void) | null = null;
+  onDrip: ((x: number, y: number, z: number, size: number) => void) | null = null;
 
   constructor() {
     this.root.add(this.yawGroup);
@@ -198,7 +211,7 @@ export class Amberling {
     this.yawGroup.add(this.body);
 
     // ---- innards (opaque → visible through refraction) ----
-    this.heart = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 3), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffc060, emissiveIntensity: 2.4, roughness: 0.4 }));
+    this.heart = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 3), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffc060, emissiveIntensity: 1.5, roughness: 0.4 }));
     this.heart.position.set(0, -0.05, -0.05);
     this.yawGroup.add(this.heart);
     const bubbleMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff0c0, emissiveIntensity: 0.9, roughness: 0.1 });
@@ -295,6 +308,37 @@ export class Amberling {
 
     for (let i = 0; i < 4; i++) this.dents.push({ dir: new THREE.Vector3(0, 1, 0), amt: new Spring(0, 120, 5) });
 
+    // ---- legs + tail: liquid resin, same family as the body but without full refraction (thin + cheap)
+    this.legMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffa030, roughness: 0.14, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, transmission: 0,
+      emissive: 0x3a1400, envMapIntensity: 1.5, sheen: 0.4, sheenColor: new THREE.Color(0xffd8a0), sheenRoughness: 0.4,
+    });
+    this.legMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uRim = this.uniforms.uRim; sh.uniforms.uCore = this.uniforms.uCore;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aU; varying float vU;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvU = aU;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform vec3 uCore; varying float vU;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          // resin pools darker and richer toward the feet (thicker, older, dirtier), bright honey near the body
+          diffuseColor.rgb *= mix(1.05, 0.42, smoothstep(0.25, 1.0, vU));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.0, 0.72, 0.45), smoothstep(0.5, 1.0, vU));`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          {
+            float ndv = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
+            // thin resin lets light through its core: bright, warm centre line, deeper saturated edges, cool sky rim
+            diffuseColor.rgb *= 0.55 + 0.45 * ndv;
+            totalEmissiveRadiance += uCore * pow(ndv, 2.5) * 0.42 * (1.0 - 0.75 * vU) + uRim * pow(1.0 - ndv, 4.0) * 0.35;
+          }`);
+    };
+    this.legMat.customProgramCacheKey = () => 'amberling-legs';
+    this.limbs = new ResinLimbs(this.legMat);
+    this.limbs.onPlant = (x, z, size, impact) => { this.plantKick += impact; this.onFootPlant?.(x, z, size, impact); };
+    this.limbs.onDrip = (x, y, z, size) => this.onDrip?.(x, y, z, size);
+    this.root.add(this.limbs.mesh);
+    this.limbs.mesh.position.set(0, 0, 0);
+
     this.light = new THREE.PointLight(0xffa040, 7, 9, 1.4);
     this.light.position.set(0, 0.6, 0);
     this.root.add(this.light);
@@ -313,6 +357,10 @@ export class Amberling {
     this.uniforms.uCore.value.set(skin.core);
     (this.heart.material as THREE.MeshStandardMaterial).emissive.set(skin.core);
     this.light.color.set(skin.body).lerp(new THREE.Color(skin.core), 0.5);
+    // legs carry the skin's own resin: deeper than the body (less light passes through), core-tinted glow
+    this.legMat.color.set(skin.body).multiplyScalar(0.85);
+    this.legMat.emissive.set(skin.body).lerp(new THREE.Color(skin.core), 0.3).multiplyScalar(0.22);
+    this.legMat.roughness = Math.max(0.06, skin.roughness);
     for (const d of this.droplets) {
       const m = d.mesh.material as THREE.MeshPhysicalMaterial;
       m.color.set(skin.body); m.emissive.set(skin.body).multiplyScalar(0.25);
@@ -456,7 +504,7 @@ export class Amberling {
       if (d.phase >= 0) continue;
       n--;
       d.phase = 0; d.t = 0;
-      d.p.set(0, 0.6, 0);
+      d.p.set(0, this.yawGroup.position.y, 0);
       const a = Math.atan2(away.y, away.x) + (Math.random() - 0.5) * 2.2;
       const sp = 2.5 + Math.random() * 3;
       d.v.set(Math.cos(a) * sp, 3 + Math.random() * 3, Math.sin(a) * sp);
@@ -502,29 +550,24 @@ export class Amberling {
     this.leanX.target = Math.max(-0.35, Math.min(0.35, -lax * 0.006));
     this.leanZ.target = Math.max(-0.3, Math.min(0.45, lvz * 0.03 - laz * 0.004));
 
-    // hop gait: little bounces while moving, landing squash
+    // carried on legs: the body rides the gait (rises while feet swing, settles into each plant), breathes when
+    // still, crouches when scared and sags to the ground when dead
     const moving = st.speedNorm > 0.15 && this.deadT < 0;
-    if (moving) {
-      const prev = Math.sin(this.hopPhase);
-      this.hopPhase += dt * (6.5 + st.speedNorm * 5);
-      const now = Math.sin(this.hopPhase);
-      if (prev > 0 && now <= 0) this.hopPhase += Math.PI; // keep |sin| arcs
-      this.hopY = Math.abs(Math.sin(this.hopPhase)) * 0.16 * st.speedNorm;
-      const air = Math.abs(Math.cos(this.hopPhase));
-      this.squash.target = 1 + 0.12 * st.speedNorm * (1 - air) - 0.1 * air * st.speedNorm;
-    } else {
-      this.hopY *= Math.exp(-dt * 12);
-      this.squash.target = 1 + Math.sin(this.time * 2.1) * 0.025; // breathing
-    }
+    this.squash.target = 1 + Math.sin(this.time * 2.1) * 0.025 - (moving ? 0.03 : 0);
+    if (this.plantKick > 0) { this.squash.kick(-0.9 * Math.min(1.5, this.plantKick)); this.bodyY.kick(-0.5 * Math.min(1.5, this.plantKick)); this.plantKick = 0; }
+    const crouch = st.dangerDir && st.dangerDist < 2.5 ? 0.1 : 0;
+    this.bodyY.target = (1.0 - crouch + this.limbs.bob * 0.09 + Math.sin(this.time * 2.1 + 1) * 0.015) * (moving ? 0.97 : 1);
     if (this.deadT >= 0) {
       this.deadT += dt;
-      this.squash.target = Math.max(0.35, 1 - this.deadT * 1.2);
+      this.squash.target = Math.max(0.45, 1 - this.deadT * 1.0);
+      this.bodyY.target = 0.42;
     }
+    this.hopY = 0; void this.hopPhase;
 
     // sub-stepped springs
     const sub = 3, h = dt / sub;
     for (let i = 0; i < sub; i++) {
-      this.sx.step(h); this.sz.step(h); this.squash.step(h); this.leanX.step(h); this.leanZ.step(h);
+      this.sx.step(h); this.sz.step(h); this.squash.step(h); this.leanX.step(h); this.leanZ.step(h); this.bodyY.step(h);
       this.swell.step(h); this.ripple.step(h);
       for (const d of this.dents) d.amt.step(h);
     }
@@ -545,8 +588,10 @@ export class Amberling {
     for (let i = 0; i < 4; i++) { const d = this.dents[i]; u.uDent.value[i].set(d.dir.x, d.dir.y, d.dir.z, d.amt.x * 0.06); }
 
     this.yawGroup.rotation.y = this.yaw;
-    this.yawGroup.position.y = 0.74 * r * this.squash.x + this.hopY * r;
-    this.yawGroup.scale.setScalar(r);
+    const bodyR = r * Amberling.BODY;
+    this.yawGroup.position.y = this.bodyY.x * r * (0.55 + 0.45 * this.squash.x);
+    this.yawGroup.scale.setScalar(bodyR);
+    this.limbs.update(dt, { x: st.x, z: st.z, yaw: this.yaw, vx: st.vx, vz: st.vz, r, bodyY: this.yawGroup.position.y, bodyScale: bodyR, dead: this.deadT >= 0 });
     this.light.intensity = 5 + r * 3 + this.swell.x * 4;
     this.light.distance = 6 + r * 4;
     this.light.position.y = this.yawGroup.position.y + 0.2;
@@ -561,9 +606,10 @@ export class Amberling {
   private deformCPU(p: THREE.Vector3): THREE.Vector3 {
     const u = this.uniforms;
     const out = p.clone();
-    out.y = out.y > 0 ? out.y * 1.06 : out.y * 0.74;
+    out.y = out.y > 0 ? out.y * 0.98 : out.y * 0.84;
     const q = 1 + 0.06 * (1 - p.y * p.y);
     out.x *= q; out.z *= q;
+    out.z *= 1.12 + 0.06 * p.z;
     const sq = Math.min(1.5, Math.max(0.6, u.uSquash.value));
     out.y *= sq; out.x /= Math.sqrt(sq); out.z /= Math.sqrt(sq);
     const sv = u.uStretch.value;
@@ -665,7 +711,7 @@ export class Amberling {
   private updateInnards(dt: number) {
     const t = this.time;
     this.heart.scale.setScalar(1 + Math.sin(t * 5.2) * 0.06 + Math.max(0, this.swell.x) * 0.15);
-    (this.heart.material as THREE.MeshStandardMaterial).emissiveIntensity = 2 + Math.sin(t * 5.2) * 0.5 + this.swell.x;
+    (this.heart.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.2 + Math.sin(t * 5.2) * 0.35 + this.swell.x * 0.6;
     for (const b of this.bubbles) {
       const d = b.userData as { a: number; r: number; s: number; ph: number };
       const y = ((t * d.s + d.ph) % 1.2) - 0.55;

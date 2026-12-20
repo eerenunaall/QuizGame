@@ -251,6 +251,16 @@ export class CreatureRenderer {
   private up = new THREE.Vector3(0, 1, 0);
   private col = new THREE.Color();
   private cap: number;
+  private corpses: { ty: number; x: number; z: number; yaw: number; s: number; t: number }[] = [];
+  private lastTime = 0;
+
+  /** Death pop: the body squashes flat and swells for a beat before it bursts (the burst itself is particles). */
+  kill(ty: number, x: number, z: number, yaw: number) {
+    if (this.corpses.length >= 64) this.corpses.shift();
+    const def = ENEMIES[ty];
+    if (!def) return;
+    this.corpses.push({ ty, x, z, yaw, s: def.radius / 0.5, t: 0 });
+  }
 
   constructor(cap: number, shadowTex: THREE.Texture) {
     this.cap = cap;
@@ -291,7 +301,12 @@ export class CreatureRenderer {
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           totalEmissiveRadiance += vec3(1.0, 0.95, 0.9) * vFlash * 1.4;
           totalEmissiveRadiance += diffuseColor.rgb * step(2.5, vPart) * step(vPart, 3.5) * 0.35; // eyes catch light
-          totalEmissiveRadiance += vec3(1.0, 0.15, 0.1) * vElite * (0.25 + 0.15 * sin(uTime * 6.0));`);
+          totalEmissiveRadiance += vec3(1.0, 0.15, 0.1) * vElite * (0.25 + 0.15 * sin(uTime * 6.0));
+          // cool moonlight rim: silhouettes separate from the ground even in a 300-critter crowd
+          {
+            float ndv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+            totalEmissiveRadiance += vec3(0.32, 0.42, 0.62) * pow(1.0 - ndv, 3.0) * 0.55 * (1.0 - step(2.5, vPart) * step(vPart, 3.5));
+          }`);
     };
     mat.customProgramCacheKey = () => 'creature';
     for (const def of ENEMIES) {
@@ -319,6 +334,8 @@ export class CreatureRenderer {
 
   update(w: World, alpha: number, time: number, cullX: number, cullZ: number, cullR: number) {
     this.uniforms.uTime.value = time;
+    const dt = Math.max(0, Math.min(0.1, time - this.lastTime));
+    this.lastTime = time;
     const E = w.enemies;
     for (const m of this.meshes) m.count = 0;
     let sc = 0;
@@ -357,6 +374,21 @@ export class CreatureRenderer {
         this.m4.compose(this.t, this.q, this.s);
         this.shadows.setMatrixAt(sc++, this.m4);
       }
+    }
+    for (let i = this.corpses.length - 1; i >= 0; i--) {
+      const c = this.corpses[i];
+      c.t += dt / 0.13;
+      if (c.t >= 1) { this.corpses.splice(i, 1); continue; }
+      const m = this.meshes[c.ty];
+      if (m.count >= this.cap) continue;
+      const k = m.count++;
+      const e = Math.sin(c.t * Math.PI * 0.5);
+      this.q.setFromAxisAngle(this.up, c.yaw);
+      this.s.set(c.s * (1 + 0.5 * e), c.s * (1 - 0.55 * e), c.s * (1 + 0.5 * e));
+      this.m4.compose(this.t.set(c.x, 0, c.z), this.q, this.s);
+      m.setMatrixAt(k, this.m4);
+      this.aFx[c.ty].setXYZW(k, 1, 0, 0, 0);
+      m.setColorAt(k, this.col.setRGB(1.3, 1.2, 1.2));
     }
     this.shadows.count = sc;
     this.shadows.instanceMatrix.needsUpdate = true;

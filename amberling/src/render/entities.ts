@@ -171,7 +171,8 @@ interface Lash { mesh: THREE.Mesh; t: number; u: { uT: { value: number }; uColor
 interface Bolt { mesh: THREE.Mesh; t: number; ax: number; az: number; bx: number; bz: number; jag: number; color: THREE.Color }
 interface Tele { x: number; z: number; r: number; life: number; max: number; kind: number; ang: number; len: number }
 
-const XP_COLORS = [new THREE.Color(1.0, 0.82, 0.35), new THREE.Color(1.0, 0.5, 0.15), new THREE.Color(1.0, 0.2, 0.45), new THREE.Color(0.75, 0.4, 1.0)];
+// XP reads as cool sap-crystals so it never competes with the warm amber hero or hostile reds
+const XP_COLORS = [new THREE.Color(0.32, 0.78, 0.9), new THREE.Color(0.42, 0.95, 0.55), new THREE.Color(0.7, 0.5, 1.0), new THREE.Color(1.0, 0.82, 0.5)];
 const ZONE_COLORS: Record<number, THREE.Color> = {
   [ZK.Trail]: new THREE.Color(0xc06a10), [ZK.Well]: new THREE.Color(0x9a6aff), [ZK.Mold]: new THREE.Color(0x4a7a2a),
   [ZK.Bramble]: new THREE.Color(0x6a3a20), [ZK.Telegraph]: new THREE.Color(0xff3020), [ZK.Bomb]: new THREE.Color(0xff8a2a),
@@ -219,7 +220,7 @@ export class EntityRenderer {
     this.hostile = inst(new THREE.IcosahedronGeometry(1, 2), globMaterial(1, true, t), caps.hostile);
     this.hostile.renderOrder = 4;
     const gem = new THREE.OctahedronGeometry(1, 0); gem.scale(0.7, 1.15, 0.7);
-    this.xp = inst(gem, globMaterial(1.5, false, t), caps.pickups);
+    this.xp = inst(gem, globMaterial(0.75, false, t), caps.pickups);
     const std = (color: number, emissive: number, ei = 0.6) => new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: ei, roughness: 0.25, metalness: 0.05 });
     // biomass: fleshy morsel
     this.pick[PU.Biomass] = inst(new THREE.IcosahedronGeometry(0.13, 1), std(0xc84a2a, 0x7a2008, 0.6), 256, false);

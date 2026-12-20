@@ -27,6 +27,7 @@ const pos = new THREE.Vector2(0, 0);
 const vel = new THREE.Vector2();
 const danger = new THREE.Vector2();
 let r = Number(params.get('r') ?? 0.75);
+const camPos = new THREE.Vector3();
 
 function script(dt: number) {
   let tv = new THREE.Vector2();
@@ -40,6 +41,14 @@ function script(dt: number) {
     else tv.set(0, 0);
     if (Math.abs(t - 2.0) < dt / 2) amber.hit(pos.x + 2, pos.y, 1);
     if (Math.abs(t - 4.2) < dt / 2) amber.gulp(pos.x - 1, pos.y + 1, true);
+  } else if (scene === 'stroll') {
+    // a lazy figure-eight, a full stop (idle weight-shifts), then a sprint and a hard turn
+    if (t < 3.2) tv.set(Math.cos(t * 1.1), Math.sin(t * 2.2) * 0.8);
+    else if (t < 5.2) tv.set(0, 0);
+    else if (t < 6.2) tv.set(1, 0.2);
+    else if (t < 6.9) tv.set(-0.6, 1);
+    else tv.set(0, 0);
+    if (Math.abs(t - 7.4) < dt / 2) amber.gulp(pos.x + 1, pos.y + 1, true);
   } else if (scene === 'emotions') {
     const seq: Emotion[] = ['idle', 'happy', 'fear', 'angry', 'surprise', 'satisfied', 'hungry', 'hurt'];
     const i = Math.floor(t / 0.7) % seq.length;
@@ -53,7 +62,7 @@ function script(dt: number) {
     if (Math.abs((t % 2.4) - 1.0) < dt / 2) amber.split();
     if (Math.abs((t % 2.4) - 2.0) < dt / 2) amber.recombine(1);
   }
-  const speed = 6;
+  const speed = scene === 'stroll' ? (t < 3.2 ? 2.6 : 6) : 6;
   const desired = tv.lengthSq() > 0 ? tv.normalize().multiplyScalar(speed) : tv;
   vel.lerp(desired, 1 - Math.exp(-dt * 18));
   pos.addScaledVector(vel, dt);
@@ -67,6 +76,13 @@ function frame(dt: number, draw = true) {
   stage.updateCamera(dt, pos.x, pos.y, vel.x, vel.y, r * (scene === 'emotions' ? 0.2 : 1), t <= dt);
   const camK = Number(params.get('cam') ?? 1);
   if (camK !== 1) stage.camera.position.lerp(new THREE.Vector3(stage.focus.x, 0.5, stage.focus.z), 1 - camK);
+  if (scene === 'stroll') {
+    // low three-quarter hero camera that trails the creature
+    const tx = pos.x, tz = pos.y;
+    camPos.lerp(new THREE.Vector3(tx + 2.4, 2.6 * r + 1.4, tz + 4.6), t <= dt ? 1 : 1 - Math.exp(-dt * 3));
+    stage.camera.position.copy(camPos);
+    stage.camera.lookAt(tx, 0.55 * r, tz);
+  }
   if (scene === 'emotions' || scene === 'splash') {
     // close-up portrait camera
     stage.camera.position.set(pos.x, 2.2 * r + 1.5, pos.y + 4.2 * r + 1.5);

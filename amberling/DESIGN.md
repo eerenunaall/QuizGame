@@ -3,7 +3,7 @@
 ## Pillars
 1. **Cute-creepy, readable chaos.** The look is soft and toy-like:
    - stitched critters with button eyes;
-   - a glassy amber hero with big expressive eyes.
+   - a glassy amber hero with big expressive eyes. The hero is **not a slime**: it is a living knot of resin that walks on six sticky tentacle legs, dragging strands and a dripping tail, and leaving footprints.
 
    Underneath it is morbid. Critters burst into goo, leave sticky decals, and stay trapped and visible inside the hero (a nod to fossils in amber). The tone sits somewhere between a children's cartoon gone wrong and a pastoral horror fairy tale. Every shape, colour and creature is original to this project.
 2. **The body is the build.** The hero's mass is both its health and its size.

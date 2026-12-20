@@ -130,7 +130,16 @@ class DevourerView {
   private headMat: THREE.MeshStandardMaterial;
   private m4 = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private s = new THREE.Vector3(); private e = new THREE.Euler();
   constructor() {
-    const mat = new THREE.MeshPhysicalMaterial({ color: 0x7ad8ff, emissive: 0x1a6a9a, emissiveIntensity: 0.6, roughness: 0.05, metalness: 0.1, transmission: 0, clearcoat: 1, iridescence: 0.8, flatShading: true });
+    // smoky black glass with light trapped along every facet edge: it should look like it ate the moon
+    const mat = new THREE.MeshPhysicalMaterial({ color: 0x1c2c3a, emissive: 0x0a4a6a, emissiveIntensity: 0.35, roughness: 0.1, metalness: 0.35, transmission: 0, clearcoat: 1, clearcoatRoughness: 0.03, iridescence: 0.55, flatShading: true });
+    mat.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          float ndv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+          totalEmissiveRadiance += vec3(0.3, 0.85, 1.0) * pow(1.0 - ndv, 2.5) * 1.1;
+        }`);
+    };
+    mat.customProgramCacheKey = () => 'devourer-glass';
     const shard = mergeGeometries([
       new THREE.OctahedronGeometry(0.9, 0).scale(0.8, 1.3, 0.8),
       new THREE.OctahedronGeometry(0.5, 0).scale(0.6, 1.4, 0.6).translate(0.45, 0.4, -0.1).rotateZ(-0.5),
@@ -141,6 +150,8 @@ class DevourerView {
     this.seg.castShadow = true; this.seg.frustumCulled = false; this.seg.count = 0;
     this.root.add(this.seg);
     this.headMat = mat.clone();
+    this.headMat.onBeforeCompile = mat.onBeforeCompile;
+    this.headMat.customProgramCacheKey = mat.customProgramCacheKey;
     for (let k = 0; k < 4; k++) {
       const h = new THREE.Group();
       const skull = new THREE.Mesh(new THREE.DodecahedronGeometry(1.05, 0).scale(1, 0.85, 1.3), this.headMat);
@@ -148,7 +159,7 @@ class DevourerView {
       for (const s of [-1, 1]) {
         const jaw = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.6, 4).rotateX(Math.PI / 2).translate(0, 0, 0.8), this.headMat);
         jaw.position.set(s * 0.55, -0.2, 0.8); jaw.userData.side = s; jaw.name = 'jaw'; h.add(jaw);
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 3, 3) }));
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 0.9, 0.25) }));
         eye.position.set(s * 0.45, 0.35, 1.05); h.add(eye);
       }
       h.visible = false;
@@ -160,8 +171,8 @@ class DevourerView {
     const intro = Math.max(0, b.introT / 2.2);
     const dying = b.dying > 0 ? 1 - b.dying / 1.6 : 0;
     const sink = -intro * 3 - dying * 2;
-    this.headMat.emissiveIntensity = 0.6 + b.flash * 0.8;
-    (this.seg.material as THREE.MeshPhysicalMaterial).emissiveIntensity = 0.6 + b.flash * 0.8;
+    this.headMat.emissiveIntensity = 0.35 + b.flash * 0.9;
+    (this.seg.material as THREE.MeshPhysicalMaterial).emissiveIntensity = 0.35 + b.flash * 0.9;
     b.bodies.forEach((body, bi) => {
       const h = this.heads[bi];
       if (!h) return;

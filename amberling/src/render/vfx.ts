@@ -141,10 +141,11 @@ const RING_FS = /* glsl */ `
   void main(){
     vec2 c = vUv - 0.5; float d = length(c) * 2.0;
     float edge = 1.0 - uT * 0.15;
-    float w = mix(0.22, 0.04, uT) * uSoft;
-    float ring = smoothstep(edge - w, edge, d) * (1.0 - smoothstep(edge, edge + 0.02, d));
-    float fill = (1.0 - smoothstep(0.0, edge, d)) * 0.18 * (1.0 - uT);
-    float a = (ring + fill) * (1.0 - uT);
+    float w = mix(0.14, 0.03, uT) * uSoft;
+    float ring = smoothstep(edge - w, edge, d) * (1.0 - smoothstep(edge, edge + 0.015, d));
+    // faint inner haze hugging the wavefront only (no flat flood-filled disc)
+    float haze = smoothstep(edge - 0.35, edge, d) * step(d, edge) * 0.12;
+    float a = (ring + haze) * pow(1.0 - uT, 1.5);
     float ang = atan(c.y, c.x);
     a *= 0.75 + 0.25 * sin(ang * 9.0 + uTime * 4.0);
     if (a < 0.005) discard;
@@ -279,7 +280,7 @@ export class FlashLights {
     const k = this.i++ % this.lights.length;
     const l = this.lights[k];
     l.position.set(x, 1.2, z); l.color.set(color as THREE.Color); l.distance = dist;
-    this.t[k] = 0; this.peak[k] = intensity;
+    this.t[k] = 0; this.peak[k] = intensity * 0.45;
   }
   update(dt: number) {
     for (let k = 0; k < this.lights.length; k++) {
@@ -290,3 +291,80 @@ export class FlashLights {
 }
 
 export const glowTex = () => makeRadialTexture(64, 2.4);
+
+// ---------------------------------------------------------------------------------------------------------------
+// gibs: sewn-on button eyes and tufts of stuffing that fly off popped critters, bounce, settle and shrink away
+// ---------------------------------------------------------------------------------------------------------------
+export class Gibs {
+  readonly group = new THREE.Group();
+  private buttons: THREE.InstancedMesh;
+  private chunks: THREE.InstancedMesh;
+  private cap: number;
+  private kind: Uint8Array; private x: Float32Array; private y: Float32Array; private z: Float32Array;
+  private vx: Float32Array; private vy: Float32Array; private vz: Float32Array; private rx: Float32Array; private ry: Float32Array;
+  private wx: Float32Array; private wy: Float32Array; private life: Float32Array; private size: Float32Array;
+  private col: THREE.Color[] = [];
+  private n = 0;
+  private m4 = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private v = new THREE.Vector3(); private s = new THREE.Vector3();
+  constructor(cap = 160) {
+    this.cap = cap;
+    const f = () => new Float32Array(cap);
+    this.kind = new Uint8Array(cap); this.x = f(); this.y = f(); this.z = f(); this.vx = f(); this.vy = f(); this.vz = f();
+    this.rx = f(); this.ry = f(); this.wx = f(); this.wy = f(); this.life = f(); this.size = f();
+    for (let i = 0; i < cap; i++) this.col.push(new THREE.Color());
+    const disc = new THREE.CylinderGeometry(1, 1, 0.32, 14);
+    this.buttons = new THREE.InstancedMesh(disc, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.1 }), cap);
+    this.chunks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, flatShading: true }), cap);
+    for (const m of [this.buttons, this.chunks]) {
+      m.count = 0; m.frustumCulled = false; m.castShadow = false;
+      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
+      this.group.add(m);
+    }
+  }
+  /** kind 0 = button eye, 1 = stuffing chunk */
+  spawn(kind: number, x: number, z: number, size: number, color: THREE.Color) {
+    let i = this.n;
+    if (i >= this.cap) i = (Math.random() * this.cap) | 0; else this.n++;
+    const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 3.5;
+    this.kind[i] = kind; this.x[i] = x; this.y[i] = 0.5; this.z[i] = z;
+    this.vx[i] = Math.cos(a) * sp; this.vz[i] = Math.sin(a) * sp; this.vy[i] = 4 + Math.random() * 4;
+    this.rx[i] = Math.random() * 6; this.ry[i] = Math.random() * 6; this.wx[i] = (Math.random() - 0.5) * 24; this.wy[i] = (Math.random() - 0.5) * 24;
+    this.life[i] = 2.2 + Math.random() * 1.2; this.size[i] = size;
+    this.col[i].copy(color);
+  }
+  update(dt: number) {
+    let nb = 0, nc = 0;
+    for (let i = 0; i < this.n; i++) {
+      this.life[i] -= dt;
+      if (this.life[i] <= 0) {
+        const l = --this.n;
+        if (i !== l) {
+          this.kind[i] = this.kind[l]; this.x[i] = this.x[l]; this.y[i] = this.y[l]; this.z[i] = this.z[l];
+          this.vx[i] = this.vx[l]; this.vy[i] = this.vy[l]; this.vz[i] = this.vz[l]; this.rx[i] = this.rx[l]; this.ry[i] = this.ry[l];
+          this.wx[i] = this.wx[l]; this.wy[i] = this.wy[l]; this.life[i] = this.life[l]; this.size[i] = this.size[l]; this.col[i].copy(this.col[l]);
+        }
+        i--; continue;
+      }
+      const r = this.size[i] * (this.kind[i] === 0 ? 0.32 : 0.8);
+      this.vy[i] -= 18 * dt;
+      this.x[i] += this.vx[i] * dt; this.y[i] += this.vy[i] * dt; this.z[i] += this.vz[i] * dt;
+      this.rx[i] += this.wx[i] * dt; this.ry[i] += this.wy[i] * dt;
+      if (this.y[i] < r) {
+        this.y[i] = r;
+        if (this.vy[i] < -1.5) { this.vy[i] *= -0.38; this.wx[i] *= 0.6; this.wy[i] *= 0.6; }
+        else { this.vy[i] = 0; this.wx[i] *= 0.8; this.wy[i] *= 0.8; this.rx[i] += (Math.round(this.rx[i] / Math.PI) * Math.PI - this.rx[i]) * Math.min(1, dt * 8); }
+        this.vx[i] *= Math.exp(-dt * 6); this.vz[i] *= Math.exp(-dt * 6);
+      }
+      const fade = Math.min(1, this.life[i] / 0.45);
+      const sz = this.size[i] * fade;
+      this.q.setFromEuler(this.e.set(this.rx[i], this.ry[i], 0));
+      this.m4.compose(this.v.set(this.x[i], this.y[i], this.z[i]), this.q, this.s.set(sz, sz, sz));
+      if (this.kind[i] === 0) { this.buttons.setMatrixAt(nb, this.m4); this.buttons.setColorAt(nb++, this.col[i]); }
+      else { this.chunks.setMatrixAt(nc, this.m4); this.chunks.setColorAt(nc++, this.col[i]); }
+    }
+    for (const [m, c] of [[this.buttons, nb], [this.chunks, nc]] as const) {
+      m.count = c; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+  }
+  clear() { this.n = 0; this.buttons.count = 0; this.chunks.count = 0; }
+}

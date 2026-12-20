@@ -1,6 +1,6 @@
 # PROJECT STATE — 2026-12-20
 
-**Version:** 0.1.0 · **Balance:** b10 · **Status:** playable vertical slice, with a complete loop from menu to run to results to meta.
+**Version:** 0.2.0 (visual overhaul) · **Balance:** b10 · **Status:** playable vertical slice, with a complete loop from menu to run to results to meta.
 
 ## Done
 - **Core loop.** Movement; mass, Split and Recall; 24 abilities (12 + 12 evolutions); 30 mutations; 9 synergies; level-up with reroll, banish and skip; chests and evolutions; 3 timed bosses; win and lose states; endless, daily and seeded modes.

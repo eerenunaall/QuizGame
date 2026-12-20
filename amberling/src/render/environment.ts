@@ -8,6 +8,8 @@ import { makeGroundTextures, makeRadialTexture } from './textures.ts';
 export interface EnvQuality { shadows: boolean; shadowSize: number; propRadius: number; motes: number; lanternLights: number; variants: number }
 
 const SHADOW_CASTERS = new Set(['pillar', 'rock', 'ruinwall', 'arch', 'shrine', 'mushroom', 'crystal', 'lantern', 'root']);
+/** diameter (before prop scale) of the contact-shadow pool under each prop type */
+const AO_SIZE: Record<string, number> = { rock: 2.4, pillar: 2.6, ruinwall: 4.2, arch: 4.5, shrine: 4, mushroom: 1.9, crystal: 1.8, root: 2.6, lantern: 1.3, bones: 1.6 };
 const MAX_PER_TYPE: Record<string, number> = { grass: 2200, mushroom: 700, rock: 500, pillar: 160, ruinwall: 120, arch: 40, crystal: 300, bones: 200, shrine: 30, root: 160, lantern: 80, puddle: 160 };
 
 /** Ground, props, atmosphere and the light rig for one biome. */
@@ -27,7 +29,9 @@ export class Environment {
   private motes!: THREE.Points;
   private moteVel!: Float32Array;
   private q: EnvQuality;
+  private m4ao = new THREE.Matrix4();
   private lightTimer = 0;
+  private ao!: THREE.InstancedMesh;
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, biome: BiomeDef, layout: WorldLayout, q: EnvQuality) {
     this.biome = biome;
@@ -108,6 +112,11 @@ export class Environment {
           diffuseColor.rgb = mix(diffuseColor.rgb, soilC, soil);
           gMoss *= 1.0 - soil * 0.6;
           gPuddle = smoothstep(0.66 - uPuddles * 0.12, 0.70 - uPuddles * 0.12, fb(vGW.xz * 0.045 + 31.0)) * step(0.01, uPuddles);
+          // dappled canopy light: moonlight falling through leaves that sway — two drifting layers, sharpened
+          vec2 cw = vGW.xz * 0.21 + vec2(sin(uTime * 0.31) * 0.35, cos(uTime * 0.23) * 0.3);
+          float leaf = fb(cw) * 0.65 + fb(cw * 2.3 + vec2(uTime * 0.05, 0.0)) * 0.35;
+          float dapple = smoothstep(0.46, 0.6, leaf);
+          diffuseColor.rgb *= mix(0.62, 1.22, dapple);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.25, gPuddle);`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
           roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.75 + 0.2, gMoss);
@@ -156,6 +165,12 @@ export class Environment {
     }
     this.meshes.set('puddle', pList);
 
+    // --- contact ambient occlusion: soft dark pools under every solid prop so nothing floats ---
+    this.ao = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: makeRadialTexture(64, 1.4), color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false }), 2400);
+    this.ao.count = 0; this.ao.frustumCulled = false; this.ao.renderOrder = -2;
+    this.group.add(this.ao);
+
     // --- ambient motes (spores / embers / fireflies) ---
     this.buildMotes(biome, q.motes);
   }
@@ -169,7 +184,7 @@ export class Environment {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const m = new THREE.PointsMaterial({ color: new THREE.Color(biome.particles).multiplyScalar(2.2), size: 0.12, map: makeRadialTexture(32, 2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+    const m = new THREE.PointsMaterial({ color: new THREE.Color(biome.particles).multiplyScalar(1.3), size: 0.08, map: makeRadialTexture(32, 2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
     this.motes = new THREE.Points(g, m);
     this.motes.frustumCulled = false;
     this.group.add(this.motes);
@@ -244,6 +259,7 @@ export class Environment {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), t = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const col = new THREE.Color();
     for (const list of this.meshes.values()) for (const im of list) im.count = 0;
+    this.ao.count = 0;
     this.lightSources.length = 0;
     for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
       const ch = this.layout.chunk(cx + dx, cy + dy);
@@ -261,9 +277,15 @@ export class Environment {
         col.setRGB(v, v * (1 + p.tint * 0.03), v * (1 - p.tint * 0.03));
         im.setColorAt(im.count, col);
         im.count++;
+        const aoR = AO_SIZE[p.type];
+        if (aoR && this.ao.count < 2400) {
+          this.m4ao.compose(t.set(p.x, 0.012, p.y), q, s.set(aoR * p.scale, 1, aoR * p.scale));
+          this.ao.setMatrixAt(this.ao.count++, this.m4ao);
+        }
         if (p.type === 'lantern' || p.type === 'shrine' || (p.type === 'crystal' && p.scale > 1)) this.lightSources.push(p);
       }
     }
+    this.ao.instanceMatrix.needsUpdate = true;
     for (const list of this.meshes.values()) for (const im of list) {
       im.instanceMatrix.needsUpdate = true;
       if (im.instanceColor) im.instanceColor.needsUpdate = true;

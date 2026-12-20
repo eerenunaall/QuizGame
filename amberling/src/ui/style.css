@@ -1,3 +1,8 @@
+/* Fredoka (SIL OFL 1.1, see public/fonts/OFL.txt) — bundled locally, no network fetch at runtime */
+@font-face { font-family: 'Fredoka'; font-style: normal; font-weight: 300 700; font-display: swap; src: url('/fonts/fredoka-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Fredoka'; font-style: normal; font-weight: 300 700; font-display: swap; src: url('/fonts/fredoka-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 /* AMBERLING — "liquid glass" interface: frosted resin panels, warm specular edges, soft wobble on interaction. */
 :root {
   --amber: #ffa62b;
@@ -11,7 +16,7 @@
   --glass-hi: rgba(255, 214, 150, 0.16);
   --edge: rgba(255, 220, 160, 0.35);
   --r: 20px;
-  --font: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font: 'Fredoka', ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
@@ -136,8 +141,8 @@ input.seed { pointer-events: auto; border-radius: 999px; border: 1px solid var(-
 .action-btn { position: absolute; right: calc(24px + var(--safe-r)); bottom: calc(28px + var(--safe-b)); width: 92px; height: 92px; border-radius: 50%; pointer-events: auto; font-weight: 900; font-size: 14px; display: grid; place-items: center; }
 .action-btn .ring { position: absolute; inset: -4px; border-radius: 50%; background: conic-gradient(var(--amber) var(--p, 100%), rgba(0, 0, 0, .3) 0); -webkit-mask: radial-gradient(circle, transparent 60%, #000 61%); mask: radial-gradient(circle, transparent 60%, #000 61%); }
 .dmg-layer { position: absolute; inset: 0; overflow: hidden; }
-.dmg { position: absolute; left: 0; top: 0; font-weight: 900; font-size: 15px; color: #fff4e0; text-shadow: 0 2px 0 #3a1400, 0 0 6px rgba(0, 0, 0, .8); will-change: transform, opacity; white-space: nowrap; }
-.dmg.crit { color: #ffd24a; font-size: 22px; }
+.dmg { position: absolute; left: 0; top: 0; font-weight: 800; font-size: 13px; letter-spacing: .02em; font-variant-numeric: tabular-nums; color: #f6efe4; -webkit-text-stroke: 3px rgba(28, 12, 4, .85); paint-order: stroke fill; text-shadow: 0 2px 6px rgba(0, 0, 0, .55); will-change: transform, opacity; white-space: nowrap; }
+.dmg.crit { color: #ffcf5a; font-size: 19px; font-weight: 900; }
 .dmg.heal { color: #8aff7a; }
 .dmg.hurt { color: #ff5a4a; font-size: 20px; }
 .toast { position: absolute; left: 50%; top: 28%; transform: translate(-50%, -50%); padding: 12px 26px; font-size: 20px; font-weight: 900; text-align: center; animation: toast 2.6s ease forwards; white-space: nowrap; }

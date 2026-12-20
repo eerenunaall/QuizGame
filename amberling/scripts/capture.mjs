@@ -25,7 +25,13 @@ for (let i = 0; i < +frames; i++) {
 }
 console.log(`captured ${frames} frames in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 await browser.close();
-if (+frames > 1) {
+if (+frames > 1 && process.env.MP4) {
+  // smooth deliverable: H.264 at the real sampling rate (no 128-colour GIF dithering)
+  const fps = Math.max(1, Math.round(60 / +steps));
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', `${out}/f%04d.png`,
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', process.env.CRF ?? '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `qa-out/${name}.mp4`]);
+  console.log(`mp4: qa-out/${name}.mp4 ${(fs.statSync(`qa-out/${name}.mp4`).size / 1024).toFixed(0)} KB @ ${fps}fps`);
+} else if (+frames > 1) {
   const fps = Math.max(1, Math.round(60 / +steps));
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', `${out}/f%04d.png`,
     '-vf', `scale=${process.env.GIFW ?? 560}:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`,

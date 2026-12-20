@@ -25,6 +25,15 @@
 
 Auto mode picks medium on touch or small screens and high otherwise. It steps down one preset whenever the measured fps stays under 40 for 4 seconds.
 
+## v0.2 additions (cost not measured on a GPU)
+| Feature | Presets | Cost |
+|---|---|---|
+| Tilt-shift DOF (2 separable passes, 5 taps each) | ultra, high, medium | two full-screen passes |
+| MSAA | 4× on medium and above, 2× on low | multisampled half-float render target |
+| Leg, strand and tail tubes | all | about 1.4k vertices rebuilt on the CPU each frame, 1 draw call |
+| Gibs | all (40 on battery, 160 otherwise) | 2 instanced draws |
+| Prop contact occlusion | all | 1 instanced draw, at most 2400 quads |
+
 ## Draw calls
 - Critters: one instanced mesh per shape, plus one for shadows.
 - Projectiles, gems, pickups and zones: one instanced mesh per kind.

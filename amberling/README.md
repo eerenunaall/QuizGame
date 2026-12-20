@@ -3,7 +3,7 @@
 *Codename: GLOOP.* A 3D horde-survival roguelite for the browser. You play a hungry, slightly unsettling drop of living amber resin. It swallows the stitched-together critters of a dead garden; whatever it eats stays visible, suspended inside its glassy body.
 
 - **Engine:** TypeScript + Three.js (WebGL2), built with Vite. No game engine, no runtime AI and no paid services.
-- **Assets:** every mesh, texture, icon, sound and music note is generated procedurally in code. There are no third-party art or audio files.
+- **Assets:** every mesh, texture, icon, sound and music note is generated procedurally in code. The only third-party asset is the UI font, Fredoka (SIL Open Font License 1.1, `public/fonts/OFL.txt`).
 - **Languages:** Turkish (default) and English.
 - **Platforms:** desktop (keyboard, mouse or gamepad) and mobile (floating touch joystick).
 

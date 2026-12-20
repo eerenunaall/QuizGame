@@ -12,3 +12,6 @@
 | 8 | Audio | The procedural mix has only been reviewed in headless runs, never on real speakers | Open |
 | 9 | Visual | On low and battery presets, transmission (true refraction) is off, so the hero looks less glassy | By design (cost) |
 | 10 | Tooling | `scripts/capture.mjs` frames render slowly under SwiftShader | Expected in the cloud |
+| 11 | Performance | v0.2 added cost: tilt-shift (2 full-screen passes), MSAA on medium and low, CPU tube rebuild for the legs (about 1.4k vertices per frame), gibs. GPU impact is unmeasured; only SwiftShader was available | Profile on real devices; tilt-shift and MSAA are per preset |
+| 12 | Visual | Planned but not done yet: light-shaft cards, velocity-stretched spark particles, a spawn-emerge animation for critters (they spawn off-screen) | Open |
+| 13 | Hero | Split fragments are still small round drops with eyes; they do not have legs yet | Open |

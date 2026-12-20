@@ -5,7 +5,8 @@ src/
   core/     rng (sfc32), math, spatial hash, FxQueue (sim → presentation event bus)   — no Three.js / DOM
   data/     abilities, mutations + synergies, enemies + bosses, characters + skins, biomes, quests, balance   — pure data
   sim/      stores (SoA pools), worldgen (chunked, deterministic), world (fixed-step sim), combat, bosses, bot, headless runner
-  render/   stage (renderer, camera, post), amber (hero), creatures, entities, bossview, vfx, environment, props, textures
+  render/   stage (renderer, camera, post), amber (hero body + face), limbs (procedural legs / strands / tail),
+            creatures, entities, bossview, vfx (particles, rings, decals, lights, gibs), environment, props, textures
   audio/    procedural Web Audio SFX + adaptive music box
   input/    keyboard / touch joystick / gamepad → one move vector + action + pause
   persist/  versioned localStorage save (sanitize, migrations, corrupt backup)

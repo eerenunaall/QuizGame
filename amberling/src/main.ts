@@ -6,7 +6,7 @@ import { Amberling } from './render/amber.ts';
 import { CreatureRenderer } from './render/creatures.ts';
 import { EntityRenderer } from './render/entities.ts';
 import { BossRenderer } from './render/bossview.ts';
-import { Particles, Rings, Decals, FlashLights } from './render/vfx.ts';
+import { Particles, Rings, Decals, FlashLights, Gibs } from './render/vfx.ts';
 import { makeRadialTexture } from './render/textures.ts';
 import { World } from './sim/world.ts';
 import { WorldLayout } from './sim/worldgen.ts';
@@ -73,13 +73,21 @@ const bossView = new BossRenderer();
 const sparks = new Particles(quality.particles, false);
 const goo = new Particles(Math.round(quality.particles * 0.5), true);
 const rings = new Rings(28);
+const gibs = new Gibs(quality.name === 'battery' ? 40 : 160);
 const decals = new Decals(quality.name === 'battery' ? 60 : 160);
 const flashes = new FlashLights(quality.name === 'low' || quality.name === 'battery' ? 0 : 2, stage.scene);
 const gameGroup = new THREE.Group();
-gameGroup.add(creatures.group, entities.group, bossView.group, sparks.points, goo.points, rings.group, decals.mesh);
+gameGroup.add(gibs.group, creatures.group, entities.group, bossView.group, sparks.points, goo.points, rings.group, decals.mesh);
 stage.scene.add(gameGroup);
 goo.onLand = (x, z, s, r, g, b) => { if (Math.random() < 0.5) decals.add(x, z, s * 2.2, tmpC.setRGB(r * 0.8, g * 0.8, b * 0.8), 10); };
 const tmpC = new THREE.Color();
+// the creature's own trace: sticky footprints that fade, and drips from its tail / snapping strands
+const prints = new Decals(quality.name === 'battery' ? 36 : 120);
+gameGroup.add(prints.mesh);
+const PRINT = new THREE.Color(0x8a4a12);
+amber.onFootPlant = (x, z, size) => { if (state !== 'menu') prints.add(x, z, size, PRINT, 2.6); };
+amber.onDrip = (x, y, z, size) => goo.emit(x, y, z, (Math.random() - 0.5) * 0.4, -0.5, (Math.random() - 0.5) * 0.4, 0.9, size * 2.2, AMBER_DRIP, 14, 0.5, false);
+const AMBER_DRIP = new THREE.Color(0xffa62b);
 entities.trail = (x, y, z, c, size) => sparks.emit(x, y, z, 0, 0.3, 0, 0.16, size, c, 0, 4);
 
 // ------------------------------------------------------------------------------------------------- ui
@@ -143,6 +151,20 @@ let deathCause = '';
 let resultsShown = false;
 let overT = 0;
 let numbersThisFrame = 0;
+const dmgAcc = new Map<number, { sum: number; x: number; y: number; crit: boolean }>();
+let dmgFlushT = 0;
+function flushDamageNumbers(dt: number) {
+  dmgFlushT -= dt;
+  if (dmgFlushT > 0) return;
+  dmgFlushT = 0.17;
+  if (!dmgAcc.size) return;
+  const list = [...dmgAcc.values()].sort((a, b) => b.sum - a.sum).slice(0, 5);
+  dmgAcc.clear();
+  for (const b of list) {
+    const [sx, sy, vis] = toScreen(b.x, 1.1, b.y);
+    if (vis) ui.damageNumber(sx, sy, String(Math.max(1, Math.round(b.sum))), b.crit ? 'crit' : '');
+  }
+}
 let hurtPulse = 0;
 let flashPulse = 0;
 
@@ -160,7 +182,7 @@ function startRun(mode: RunMode, seed: string) {
   const skin = params.get('skin') ?? sel.skin;
   amber.setSkin(SKIN_BY_ID[skin] ?? SKIN_BY_ID.amber, sel.accessory);
   amber.revive();
-  sparks.clear(); goo.clear();
+  sparks.clear(); goo.clear(); gibs.clear();
   ui.clearFloating();
   acc = 0; hitStop = 0; timeScale = 1; timeScaleTarget = 1; resultsShown = false; deathCause = ''; overT = 0;
   runStartedAt = performance.now();
@@ -185,7 +207,7 @@ function startRun(mode: RunMode, seed: string) {
   if (tutorialT > 0) ui.showTutorial([t('tutorial_move'), t('tutorial_auto'), t('tutorial_split')]);
   audio.boss = false;
   audio.startMusic();
-  stage.updateCamera(0, 0, 0, 0, 0, world.player.radius, true);
+  stage.updateCamera(0, world.player.x, world.player.y, 0, 0, world.player.radius, true);
 }
 
 function afterChoice() {
@@ -221,7 +243,7 @@ function toMenu() {
   audio.boss = false;
   audio.intensity = 0;
   ui.showHud(false, false);
-  sparks.clear(); goo.clear();
+  sparks.clear(); goo.clear(); gibs.clear();
   amber.revive();
   amber.setSkin(SKIN_BY_ID[save.selected.skin] ?? SKIN_BY_ID.amber, save.selected.accessory);
   ui.showTitle();
@@ -250,6 +272,7 @@ const C = (h: number) => new THREE.Color(h);
 const abilColor = ABILITIES.map((a) => C(a.color));
 const enemyColor = ENEMIES.map((e) => C(e.color).lerp(C(0xffffff), 0.15));
 const enemyGoo = ENEMIES.map((e) => C(e.accent).lerp(C(e.color), 0.5));
+const BUTTON = [C(0x1a1412), C(0x6a1a20), C(0x1a2a4a), C(0xd8c8a8)];
 const AMBER = C(0xffa62b), WHITE = C(0xffffff), HEAL = C(0x8aff7a), ICE = C(0xbfe8ff), RED = C(0xff3a2a), PURPLE = C(0xb07aff), GOLD = C(0xffd27a);
 const EXPLO = [AMBER, C(0xff5a2a), PURPLE, C(0xff8a2a), GOLD, RED];
 const proj = new THREE.Vector3();
@@ -270,10 +293,14 @@ function handleFx(e: FxEvent) {
     case Fx.Crit: {
       const crit = e.type === Fx.Crit;
       const col = abilColor[e.c] ?? AMBER;
-      sparks.burst(e.x, e.y, crit ? 6 : 2, crit ? 5 : 3, col, crit ? 0.35 : 0.22, 0.25, { y: 0.6, dir: e.b, spread: 1.6, up: 0.4 });
-      if (save.settings.damageNumbers && numbersThisFrame < 14 && distToPlayer(e.x, e.y) < 16) {
-        const [sx, sy, vis] = toScreen(e.x, 1.1, e.y);
-        if (vis) { ui.damageNumber(sx, sy, String(Math.max(1, Math.round(e.a))), crit ? 'crit' : ''); numbersThisFrame++; }
+      sparks.burst(e.x, e.y, crit ? 5 : 1, crit ? 5 : 3, col, crit ? 0.3 : 0.18, 0.22, { y: 0.6, dir: e.b, spread: 1.6, up: 0.4 });
+      // damage numbers are pooled per patch of ground and flushed a few times a second: fewer, meaningful
+      // numbers instead of a confetti storm (crits keep their own colour)
+      if (save.settings.damageNumbers && distToPlayer(e.x, e.y) < 16) {
+        const key = Math.round(e.x / 1.6) * 4096 + Math.round(e.y / 1.6);
+        let b = dmgAcc.get(key);
+        if (!b) { b = { sum: 0, x: e.x, y: e.y, crit: false }; dmgAcc.set(key, b); }
+        b.sum += e.a; b.x = e.x; b.y = e.y; b.crit ||= crit;
       }
       audio.play(crit ? 'crit' : 'hit', 0.6, pan(e.x));
       break;
@@ -281,6 +308,14 @@ function handleFx(e: FxEvent) {
     case Fx.Kill: {
       const ty = e.b, engulf = e.c === 1;
       const col = enemyGoo[ty] ?? AMBER;
+      if (!engulf) {
+        creatures.kill(ty, e.x, e.y, Math.random() * Math.PI * 2);
+        if (distToPlayer(e.x, e.y) < 18) {
+          const body = enemyColor[ty] ?? WHITE;
+          for (let k = 0; k < 2; k++) gibs.spawn(1, e.x, e.y, 0.07 + Math.random() * 0.05, body);
+          if (Math.random() < 0.4) gibs.spawn(0, e.x, e.y, 0.09, BUTTON[(Math.random() * BUTTON.length) | 0]);
+        }
+      }
       goo.burst(e.x, e.y, engulf ? 5 : 9, engulf ? 3 : 5, col, 0.28 + e.a * 0.2, 0.9, { y: 0.5, up: 1.2, gravity: 14, drag: 1.2, decal: true });
       sparks.burst(e.x, e.y, 4, 4, enemyColor[ty] ?? WHITE, 0.25, 0.3);
       if (engulf) {
@@ -416,6 +451,7 @@ let last = performance.now();
 let fpsAvg = 60;
 let lowFpsT = 0;
 let menuT = 0;
+let clock = 0;
 const danger = new THREE.Vector2();
 let dangerTick = 0;
 let nearestD = 99;
@@ -425,7 +461,10 @@ function frame(dtReal: number, draw = true) {
   fpsAvg += (1 / Math.max(1e-3, dtReal) - fpsAvg) * 0.05;
   numbersThisFrame = 0;
   input.update(dt);
-  const time = performance.now() / 1000;
+  // presentation clock: advances with game time (slow-mo slows it, hit-stop nearly freezes it) so every shader,
+  // gait and wobble stays in lock-step with the simulation — and deterministic in frame-by-frame captures
+  clock += state === 'playing' ? dt * Math.max(0.25, timeScale) * (hitStop > 0 ? 0.12 : 1) : state === 'results' ? dt * 0.5 : dt;
+  const time = clock;
 
   if (state === 'menu') {
     menuT += dt;
@@ -445,12 +484,14 @@ function frame(dtReal: number, draw = true) {
       stage.camera.lookAt(-1.6 * Math.cos(a), 0.9, 1.6 * Math.sin(a));
     }
     stage.focus.set(0, 0, 0);
+    stage.tiltAmount = 0;
     env!.update(dt, time, stage.focus);
     gameGroup.visible = false;
     if (draw) stage.render(dt);
     return;
   }
   gameGroup.visible = true;
+  stage.tiltAmount += (1 - stage.tiltAmount) * Math.min(1, dt * 2);
   const w = world!;
   if (!w) return;
 
@@ -520,13 +561,15 @@ function frame(dtReal: number, draw = true) {
   creatures.update(w, alpha, time, stage.focus.x, stage.focus.z, cullR);
   entities.update(w, alpha, visualDt, time, stage.focus.x, stage.focus.z, cullR);
   bossView.update(w, alpha, visualDt, time);
-  sparks.update(visualDt); goo.update(visualDt);
+  sparks.update(visualDt); goo.update(visualDt); gibs.update(visualDt);
   rings.update(visualDt, time);
   decals.update(dt);
+  prints.update(dt);
   flashes.update(dt);
   const scale = stage.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(stage.camera.fov / 2)));
   sparks.uniforms.uScale.value = scale; goo.uniforms.uScale.value = scale;
   env!.update(dt, time, stage.focus);
+  if (state === 'playing') flushDamageNumbers(visualDt);
   ui.updateFloating(dt);
   ui.updateHud(w, fpsAvg, save.settings.showFps);
   // grade: hurt / flash / death desaturation
