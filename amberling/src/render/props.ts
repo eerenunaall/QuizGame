@@ -1,0 +1,385 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Rng } from '../core/rng.ts';
+import { fbm } from '../core/math.ts';
+import type { BiomeDef } from '../data/biomes.ts';
+
+/**
+ * Procedural prop generators. Each returns several geometric variants so instanced props never look cloned.
+ * Every geometry carries: position, normal, color, aGlow (emissive weight), aSway (wind weight).
+ */
+
+type ColorFn = (p: THREE.Vector3, n: THREE.Vector3) => THREE.Color;
+
+const tmpP = new THREE.Vector3();
+const tmpN = new THREE.Vector3();
+
+function paint(geo: THREE.BufferGeometry, color: ColorFn, glow: (p: THREE.Vector3, n: THREE.Vector3) => number = () => 0, sway: (p: THREE.Vector3) => number = () => 0): THREE.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  if (!g.attributes.normal) g.computeVertexNormals();
+  const pos = g.attributes.position, nor = g.attributes.normal;
+  const n = pos.count;
+  const col = new Float32Array(n * 3), gl = new Float32Array(n), sw = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    tmpP.fromBufferAttribute(pos, i);
+    tmpN.fromBufferAttribute(nor, i);
+    const c = color(tmpP, tmpN);
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    gl[i] = glow(tmpP, tmpN);
+    sw[i] = sway(tmpP);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('aGlow', new THREE.BufferAttribute(gl, 1));
+  g.setAttribute('aSway', new THREE.BufferAttribute(sw, 1));
+  for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color', 'aGlow', 'aSway'].includes(k)) g.deleteAttribute(k);
+  return g;
+}
+
+function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const m = mergeGeometries(parts, false);
+  if (!m) throw new Error('merge failed');
+  m.computeBoundingSphere();
+  return m;
+}
+
+function displace(geo: THREE.BufferGeometry, fn: (p: THREE.Vector3) => void): THREE.BufferGeometry {
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    tmpP.fromBufferAttribute(pos, i);
+    fn(tmpP);
+    pos.setXYZ(i, tmpP.x, tmpP.y, tmpP.z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const C = (hex: number) => new THREE.Color(hex);
+const mix = (a: THREE.Color, b: THREE.Color, t: number) => a.clone().lerp(b, Math.max(0, Math.min(1, t)));
+
+export interface PropPalette { stoneA: THREE.Color; stoneB: THREE.Color; moss: THREE.Color; crack: THREE.Color; bone: THREE.Color; wood: THREE.Color; cap: THREE.Color; capGlow: THREE.Color }
+
+export function paletteFor(b: BiomeDef): PropPalette {
+  return {
+    stoneA: C(b.stoneA).multiplyScalar(1.5), stoneB: C(b.stoneB).multiplyScalar(1.3), moss: C(b.moss).multiplyScalar(1.3), crack: C(b.crack),
+    bone: C(0xd8cbb0), wood: C(0x3a2a20), cap: b.id === 'caldera' ? C(0x8a2a1a) : b.id === 'glasshollow' ? C(0x4a3aa0) : C(0x2a6a6a),
+    capGlow: b.id === 'caldera' ? C(0xffa040) : b.id === 'glasshollow' ? C(0xc0a0ff) : C(0x6affe0),
+  };
+}
+
+function stoneColor(pal: PropPalette, seed: number, mossUp = 0.55): ColorFn {
+  return (p, n) => {
+    const v = fbm(p.x * 2.2 + seed, p.z * 2.2 + p.y * 1.7, 3, seed | 0);
+    let c = mix(pal.stoneB, pal.stoneA, v * 1.3);
+    const mossT = (n.y - mossUp) * 3 + (fbm(p.x * 3, p.z * 3 + p.y, 2, 7) - 0.5) * 2;
+    c = mix(c, pal.moss, mossT);
+    // ambient occlusion toward the base
+    c.multiplyScalar(0.55 + 0.45 * Math.min(1, Math.max(0, p.y + 0.15) * 1.4));
+    return c;
+  };
+}
+
+export function rockVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const g = new THREE.IcosahedronGeometry(1, 3);
+  const sx = r.range(0.8, 1.4), sy = r.range(0.55, 1.0), sz = r.range(0.8, 1.3);
+  displace(g, (p) => {
+    const n = fbm(p.x * 1.6 + seed, p.y * 1.6 + p.z * 1.3, 4, seed);
+    const facet = Math.round(n * 5) / 5; // chiselled planes
+    const k = 0.72 + facet * 0.5;
+    p.multiplyScalar(k);
+    p.x *= sx; p.y *= sy; p.z *= sz;
+    if (p.y < -0.05) p.y = -0.05 + (p.y + 0.05) * 0.15; // sink into ground
+    p.y += 0.12;
+  });
+  return paint(g, stoneColor(pal, seed), (p) => (pal.crack.r + pal.crack.g > 1.4 ? 0 : 0) * p.y);
+}
+
+export function pillarVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const h = r.range(2.6, 4.4);
+  const broken = r.chance(0.7);
+  const parts: THREE.BufferGeometry[] = [];
+  const base = new THREE.CylinderGeometry(0.78, 0.86, 0.36, 10, 1);
+  base.translate(0, 0.18, 0);
+  parts.push(paint(base, stoneColor(pal, seed + 1, 0.3)));
+  const shaft = new THREE.CylinderGeometry(0.52, 0.6, h, 16, 12, false);
+  shaft.translate(0, h / 2 + 0.36, 0);
+  const cut = broken ? r.range(0.25, 0.6) : 0;
+  const tilt = r.range(-1, 1);
+  displace(shaft, (p) => {
+    const a = Math.atan2(p.z, p.x);
+    const flute = 1 - 0.06 * Math.pow(Math.abs(Math.sin(a * 6)), 0.6);
+    const chip = 1 - 0.18 * Math.max(0, fbm(p.x * 3 + seed, p.y * 2.2, 3, seed) - 0.55) * 3;
+    p.x *= flute * chip; p.z *= flute * chip;
+    const top = h + 0.36;
+    if (broken && p.y > top - cut - 0.01) p.y = top - cut + (p.x * tilt * 0.35) + fbm(p.x * 5, p.z * 5, 2, seed) * 0.35 - 0.1;
+  });
+  parts.push(paint(shaft, stoneColor(pal, seed + 2, 0.4)));
+  if (!broken) {
+    const cap = new THREE.BoxGeometry(1.4, 0.32, 1.4, 2, 1, 2);
+    cap.translate(0, h + 0.52, 0);
+    parts.push(paint(cap, stoneColor(pal, seed + 3, 0.6)));
+  } else if (r.chance(0.8)) {
+    // fallen drum next to the pillar
+    const drum = new THREE.CylinderGeometry(0.5, 0.5, 0.9, 12, 1);
+    drum.rotateZ(Math.PI / 2);
+    drum.rotateY(r.angle());
+    drum.translate(r.range(0.9, 1.5) * r.sign(), 0.42, r.range(0.6, 1.3) * r.sign());
+    parts.push(paint(drum, stoneColor(pal, seed + 4, 0.2)));
+  }
+  // glowing rune band
+  if (r.chance(0.4)) {
+    const band = new THREE.TorusGeometry(0.6, 0.035, 4, 24);
+    band.rotateX(Math.PI / 2);
+    band.translate(0, r.range(0.9, 1.6), 0);
+    parts.push(paint(band, () => pal.crack.clone(), () => 1));
+  }
+  return merge(parts);
+}
+
+export function ruinWallVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  const cols = r.int(4, 7);
+  for (let c = 0; c < cols; c++) {
+    const rows = Math.max(1, Math.round(r.range(1, 4) * (1 - Math.abs(c - cols / 2) / cols)));
+    for (let row = 0; row < rows; row++) {
+      if (row > 0 && r.chance(0.12)) continue;
+      const bw = r.range(0.75, 0.95), bh = r.range(0.42, 0.52);
+      const b = new THREE.BoxGeometry(bw, bh, 0.6, 1, 1, 1);
+      b.rotateY(r.range(-0.06, 0.06));
+      b.rotateZ(r.range(-0.04, 0.04));
+      b.translate((c - cols / 2) * 0.86 + (row % 2) * 0.43, row * 0.5 + 0.25, r.range(-0.05, 0.05));
+      parts.push(paint(b, stoneColor(pal, seed + c * 7 + row, 0.5)));
+    }
+  }
+  if (r.chance(0.6)) {
+    const rubble = new THREE.DodecahedronGeometry(0.35, 0);
+    rubble.translate(r.range(-1.5, 1.5), 0.2, 0.7);
+    parts.push(paint(rubble, stoneColor(pal, seed + 99)));
+  }
+  return merge(parts);
+}
+
+export function archVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  const span = r.range(3.2, 4), h = r.range(2.2, 2.8);
+  for (const s of [-1, 1]) {
+    const leg = new THREE.BoxGeometry(0.7, h, 0.7, 1, 6, 1);
+    leg.translate((s * span) / 2, h / 2, 0);
+    parts.push(paint(displace(leg, (p) => { p.x += (fbm(p.y * 2, seed, 2, seed) - 0.5) * 0.12; }), stoneColor(pal, seed + s, 0.5)));
+  }
+  const top = new THREE.TorusGeometry(span / 2, 0.36, 6, 18, Math.PI);
+  top.translate(0, h, 0);
+  parts.push(paint(top, stoneColor(pal, seed + 5, 0.3), (p) => (Math.abs(p.x) < 0.25 && p.y > h + span / 2 - 0.5 ? 1 : 0)));
+  return merge(parts);
+}
+
+export function mushroomVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const h = r.range(0.5, 1.4);
+  const capR = r.range(0.35, 0.75);
+  const bend = r.range(-0.25, 0.25);
+  const stemPts: THREE.Vector2[] = [];
+  for (let i = 0; i <= 8; i++) { const t = i / 8; stemPts.push(new THREE.Vector2(0.09 + 0.06 * (1 - t) + 0.03 * Math.sin(t * 9), t * h)); }
+  const stem = new THREE.LatheGeometry(stemPts, 8);
+  displace(stem, (p) => { p.x += bend * (p.y / h) ** 2; });
+  const capPts: THREE.Vector2[] = [];
+  const flat = r.range(0.35, 0.8);
+  for (let i = 0; i <= 10; i++) { const a = (i / 10) * Math.PI * 0.5; capPts.push(new THREE.Vector2(Math.sin(a) * capR + 0.001, Math.cos(a) * capR * flat)); }
+  capPts.reverse();
+  capPts.push(new THREE.Vector2(capR * 0.9, -0.05), new THREE.Vector2(0.05, -0.02));
+  const cap = new THREE.LatheGeometry(capPts, 14);
+  displace(cap, (p) => { p.y += Math.sin(Math.atan2(p.z, p.x) * 5 + seed) * 0.02; p.x += bend; p.y += h - 0.02; });
+  const spotSeed = seed * 3.1;
+  const parts = [
+    paint(stem, (p) => mix(C(0xb8b0a0), C(0x5a5048), 1 - p.y / h), (p) => (p.y > h * 0.8 ? 0.15 : 0)),
+    paint(cap, (p) => {
+      const spot = fbm(p.x * 9 + spotSeed, p.z * 9, 2, 3) > 0.62;
+      return spot ? pal.capGlow.clone() : mix(pal.cap, pal.cap.clone().multiplyScalar(0.4), (h - p.y) * 3);
+    }, (p, n) => {
+      const spot = fbm(p.x * 9 + spotSeed, p.z * 9, 2, 3) > 0.62;
+      return spot ? 1 : n.y < -0.3 ? 0.55 : 0.08; // glowing gills underneath
+    }, (p) => Math.min(1, p.y / h) * 0.35),
+  ];
+  return merge(parts);
+}
+
+export function grassVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const blades: THREE.BufferGeometry[] = [];
+  const n = r.int(12, 22);
+  const tip = mix(pal.moss, C(0xd8ffb0), 0.35);
+  for (let i = 0; i < n; i++) {
+    const h = r.range(0.35, 0.95), w = r.range(0.04, 0.08);
+    const g = new THREE.BufferGeometry();
+    const bx = r.range(-0.5, 0.5), bz = r.range(-0.5, 0.5), a = r.angle(), lean = r.range(0.05, 0.3);
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const pts = [
+      [-w, 0], [w, 0], [-w * 0.6, h * 0.5], [w * 0.6, h * 0.5], [0, h],
+    ];
+    const verts: number[] = [];
+    const tri = (p: number[][]) => { for (const q of p) { const t = q[1] / h; verts.push(bx + q[0] * ca + lean * t * t * sa, q[1], bz + q[0] * sa + lean * t * t * ca); } };
+    tri([pts[0], pts[1], pts[2]]); tri([pts[1], pts[3], pts[2]]); tri([pts[2], pts[3], pts[4]]);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    g.computeVertexNormals();
+    // normals point up-ish so blades shade like a soft canopy instead of flickering
+    const nor = g.attributes.normal;
+    for (let k = 0; k < nor.count; k++) nor.setXYZ(k, nor.getX(k) * 0.3, 1, nor.getZ(k) * 0.3);
+    blades.push(paint(g, (p) => mix(pal.moss.clone().multiplyScalar(0.35), tip, p.y / 0.7), (p) => (p.y > 0.6 && seed % 3 === 0 ? 0.25 : 0), (p) => p.y / 0.75));
+  }
+  return merge(blades);
+}
+
+export function crystalVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  const n = r.int(3, 7);
+  for (let i = 0; i < n; i++) {
+    const h = r.range(0.6, 2.2) * (i === 0 ? 1.3 : 1), rad = r.range(0.12, 0.28);
+    const g = new THREE.CylinderGeometry(0, rad, h * 0.3, 6, 1);
+    g.translate(0, h * 0.85, 0);
+    const body = new THREE.CylinderGeometry(rad, rad * 0.8, h * 0.7, 6, 1);
+    body.translate(0, h * 0.35, 0);
+    const c = merge([paint(g, () => C(0)), paint(body, () => C(0))]);
+    c.rotateZ(r.range(-0.6, 0.6));
+    c.rotateX(r.range(-0.5, 0.5));
+    c.translate(r.range(-0.4, 0.4), 0, r.range(-0.4, 0.4));
+    parts.push(c);
+  }
+  const m = merge(parts);
+  return paint(m, (p) => mix(pal.crack.clone().multiplyScalar(0.25), pal.crack.clone().lerp(C(0xffffff), 0.4), p.y / 2), (p) => 0.25 + Math.min(1, p.y / 2) * 0.75);
+}
+
+export function bonesVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  const kind = r.int(0, 2);
+  const boneCol: ColorFn = (p) => mix(pal.bone.clone().multiplyScalar(0.5), pal.bone, p.y * 2 + 0.4);
+  if (kind === 0) {
+    // ribcage of something big
+    const ribs = r.int(4, 6);
+    for (let i = 0; i < ribs; i++) {
+      const rib = new THREE.TorusGeometry(0.6 - i * 0.05, 0.04, 4, 10, Math.PI * 0.9);
+      rib.rotateY(Math.PI / 2);
+      rib.translate(i * 0.24 - ribs * 0.12, 0, 0);
+      parts.push(paint(rib, boneCol));
+    }
+    const spine = new THREE.CylinderGeometry(0.05, 0.05, ribs * 0.26, 5);
+    spine.rotateZ(Math.PI / 2);
+    spine.translate(0, 0.02, 0);
+    parts.push(paint(spine, boneCol));
+  } else {
+    // skull with dark sockets (and occasionally a little glowing thing living inside)
+    const skull = new THREE.SphereGeometry(0.32, 10, 8);
+    displace(skull, (p) => { p.z *= 1.25; if (p.y < 0) p.y *= 0.6; p.y += 0.2; });
+    parts.push(paint(skull, (p, n) => {
+      const eye = (Math.abs(Math.abs(p.x) - 0.12) < 0.08 && Math.abs(p.y - 0.25) < 0.07 && n.z > 0.4);
+      return eye ? C(0x050505) : boneCol(p, n);
+    }, (p, n) => (seed % 4 === 0 && Math.abs(Math.abs(p.x) - 0.12) < 0.06 && Math.abs(p.y - 0.25) < 0.05 && n.z > 0.4 ? 1 : 0)));
+    for (let i = 0; i < 3; i++) {
+      const b = new THREE.CylinderGeometry(0.035, 0.035, r.range(0.5, 0.9), 5);
+      b.rotateZ(Math.PI / 2); b.rotateY(r.angle());
+      b.translate(r.range(-0.6, 0.6), 0.04, r.range(-0.6, 0.6));
+      parts.push(paint(b, boneCol));
+    }
+  }
+  return merge(parts);
+}
+
+export function shrineVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  for (let s = 0; s < 3; s++) {
+    const step = new THREE.CylinderGeometry(1.5 - s * 0.38, 1.6 - s * 0.38, 0.25, 8);
+    step.translate(0, 0.125 + s * 0.25, 0);
+    parts.push(paint(step, stoneColor(pal, seed + s, 0.6)));
+  }
+  const ob = new THREE.CylinderGeometry(0.12, 0.38, 2.6, 4);
+  ob.rotateY(Math.PI / 4);
+  ob.translate(0, 0.75 + 1.3, 0);
+  parts.push(paint(ob, stoneColor(pal, seed + 9, 0.8), (p, n) => (Math.abs(Math.sin(p.y * 9)) > 0.93 && Math.abs(n.y) < 0.5 ? 1 : 0)));
+  const ring = new THREE.TorusGeometry(0.75, 0.05, 4, 32);
+  ring.rotateX(Math.PI / 2 + r.range(-0.2, 0.2));
+  ring.translate(0, 2.3, 0);
+  parts.push(paint(ring, () => pal.crack.clone(), () => 1.2));
+  // amber offering — a fossilised drop
+  const drop = new THREE.SphereGeometry(0.22, 10, 8);
+  drop.translate(0, 0.98, 0.9);
+  parts.push(paint(drop, () => C(0xffa020), () => 0.9));
+  return merge(parts);
+}
+
+export function rootVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const pts: THREE.Vector3[] = [];
+  const len = r.range(2.5, 5);
+  let a = r.angle();
+  for (let i = 0; i <= 6; i++) {
+    const t = i / 6;
+    a += r.range(-0.5, 0.5);
+    pts.push(new THREE.Vector3(Math.cos(a) * t * len * 0.5 + t * len * 0.5 - len / 2, Math.sin(t * Math.PI) * r.range(0.2, 0.6) - 0.1, Math.sin(a) * t * len * 0.4));
+  }
+  const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.16, 6, false);
+  displace(tube, (p) => { p.y = Math.max(p.y, -0.15); });
+  return paint(tube, (p) => mix(pal.wood.clone().multiplyScalar(0.6), mix(pal.wood, pal.moss, 0.4), p.y * 2 + 0.3), (p) => (fbm(p.x * 4, p.z * 4, 2, seed) > 0.68 ? 0.7 : 0));
+}
+
+export function lanternVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const h = r.range(1.4, 2);
+  const post = new THREE.CylinderGeometry(0.06, 0.09, h, 5);
+  post.translate(0, h / 2, 0);
+  displace(post, (p) => { p.x += Math.sin(p.y * 2 + seed) * 0.08; });
+  const hook = new THREE.TorusGeometry(0.18, 0.025, 4, 8, Math.PI);
+  hook.translate(0.18, h, 0);
+  const bulb = new THREE.SphereGeometry(0.16, 8, 6);
+  displace(bulb, (p) => { p.y *= 1.3; });
+  bulb.translate(0.36, h - 0.25, 0);
+  return merge([
+    paint(post, () => pal.wood.clone().multiplyScalar(0.8)),
+    paint(hook, () => pal.wood.clone()),
+    paint(bulb, () => C(0xffc060), () => 2.2),
+  ]);
+}
+
+/** Puddles are flat discs rendered with a mirror-like material. */
+export function puddleVariant(seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const shape = new THREE.Shape();
+  const n = 20;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const rr = 1 + (fbm(Math.cos(a) * 1.3 + seed, Math.sin(a) * 1.3, 3, seed) - 0.5) * 0.7 + r.range(-0.05, 0.05);
+    const x = Math.cos(a) * rr * 1.2, y = Math.sin(a) * rr * 0.85;
+    if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
+  }
+  const g = new THREE.ShapeGeometry(shape, 4);
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, 0.025, 0);
+  return g;
+}
+
+export const PROP_TYPES = ['rock', 'pillar', 'ruinwall', 'arch', 'mushroom', 'grass', 'crystal', 'bones', 'shrine', 'root', 'lantern'] as const;
+
+export function buildVariants(type: string, pal: PropPalette, count: number, seedBase: number): THREE.BufferGeometry[] {
+  const out: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < count; i++) {
+    const s = seedBase + i * 101;
+    switch (type) {
+      case 'rock': out.push(rockVariant(pal, s)); break;
+      case 'pillar': out.push(pillarVariant(pal, s)); break;
+      case 'ruinwall': out.push(ruinWallVariant(pal, s)); break;
+      case 'arch': out.push(archVariant(pal, s)); break;
+      case 'mushroom': out.push(mushroomVariant(pal, s)); break;
+      case 'grass': out.push(grassVariant(pal, s)); break;
+      case 'crystal': out.push(crystalVariant(pal, s)); break;
+      case 'bones': out.push(bonesVariant(pal, s)); break;
+      case 'shrine': out.push(shrineVariant(pal, s)); break;
+      case 'root': out.push(rootVariant(pal, s)); break;
+      case 'lantern': out.push(lanternVariant(pal, s)); break;
+    }
+  }
+  return out;
+}
