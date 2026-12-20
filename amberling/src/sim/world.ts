@@ -834,7 +834,7 @@ export class World {
           if (td < want - 1) { mx = -mx; my = -my; }
           else if (td < want + 1.5) { const s = E.aux[i] < 0.5 ? 1 : -1; const ox = -my * s, oy = mx * s; mx = ox; my = oy; spd *= 0.6; }
           if (E.timer[i] <= 0 && td < 9.5) {
-            E.timer[i] = 3.2 + this.rng.range(0, 1);
+            E.timer[i] = 3.7 + this.rng.range(0, 1.3);
             const lead = 0.35;
             const ax = tx + p.vx * lead - E.x[i], ay = ty + p.vy * lead - E.y[i];
             const al = Math.hypot(ax, ay) || 1;
@@ -1564,6 +1564,7 @@ export class World {
     this.run.fossils += b.def.id === 'firstdrop' ? 80 : b.def.id === 'devourer' ? 40 : 20;
     for (let k = 0; k < 24; k++) this.dropXp(b.x + this.rng.range(-3, 3), b.y + this.rng.range(-3, 3), 6);
     this.pickups.add(PU.Vacuum, b.x, b.y, 1);
+    this.pickups.add(PU.Chest, b.x + 1, b.y, 1); // bosses always drop a cocoon (evolution chance)
     if (this.activeBoss === b) this.activeBoss = this.bosses.find((x) => x.alive && x !== b) ?? null;
     if (b.def.id === 'firstdrop' && this.cfg.mode !== 'endless') {
       this.won = true;

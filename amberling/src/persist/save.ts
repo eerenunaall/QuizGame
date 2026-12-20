@@ -134,12 +134,13 @@ function safeStorage(): Storage | null {
 
 // --------------------------------------------------------------------------------------------- unlocks
 export function isUnlocked(d: SaveData, kind: 'character' | 'skin' | 'accessory' | 'biome' | 'ability', id: string): boolean {
-  const done = (q: string | null | undefined) => !q || d.quests.includes(q);
+  // unknown ids are locked; `unlock: null` means available from the start
+  const done = (x: { unlock: string | null } | undefined) => !!x && (!x.unlock || d.quests.includes(x.unlock));
   switch (kind) {
-    case 'character': return done(CHARACTERS.find((c) => c.id === id)?.unlock ?? 'x');
-    case 'skin': return done(SKINS.find((c) => c.id === id)?.unlock ?? 'x');
-    case 'accessory': return done(ACCESSORIES.find((c) => c.id === id)?.unlock ?? 'x');
-    case 'biome': return done(BIOMES.find((c) => c.id === id)?.unlock ?? 'x');
+    case 'character': return done(CHARACTERS.find((c) => c.id === id));
+    case 'skin': return done(SKINS.find((c) => c.id === id));
+    case 'accessory': return done(ACCESSORIES.find((c) => c.id === id));
+    case 'biome': return done(BIOMES.find((c) => c.id === id));
     case 'ability': {
       const a = ABILITIES.find((x) => x.id === id);
       if (!a) return false;
@@ -176,7 +177,7 @@ export function recordRun(d: SaveData, s: RunSummary, mode: string): string[] {
   for (const b of s.bossesKilled) L.bossesKilled[b] = (L.bossesKilled[b] ?? 0) + 1;
   L.freezes += s.freezes; L.poisons += s.poisons; L.recalls += s.recalls;
   L.bestRecallKills = Math.max(L.bestRecallKills, s.bestRecallKills);
-  d.fossils += Math.max(0, Math.floor(s.fossils));
+  d.fossils += Number.isFinite(s.fossils) ? Math.max(0, Math.floor(s.fossils)) : 0;
   d.history.push({ t: Date.now(), time: s.time, won: s.won, kills: s.kills, level: s.level, character: s.character, biome: s.biome, mode });
   if (d.history.length > 30) d.history.splice(0, d.history.length - 30);
   const fresh: string[] = [];

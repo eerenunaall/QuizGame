@@ -5,7 +5,7 @@
 import type { L } from './abilities.ts';
 import type { Stats } from './mutations.ts';
 
-export const BALANCE_VERSION = 'b8';
+export const BALANCE_VERSION = 'b10';
 
 export const RUN = {
   bossTimes: [270, 540, 810] as const, // 4:30, 9:00, 13:30
@@ -50,11 +50,11 @@ export const PLAYER = {
 
 export function xpForLevel(level: number): number {
   const k = level - 1;
-  return Math.round(5 + 6.5 * k + 0.42 * k * k);
+  return Math.round(5 + 6 * k + 0.36 * k * k);
 }
 
 export function enemyHpMul(t: number): number {
-  return 1 + t / 300 + (t / 650) ** 2;
+  return 1 + t / 360 + (t / 700) ** 2;
 }
 
 export function enemyDmgMul(t: number): number {
@@ -72,9 +72,9 @@ export interface Phase {
 export const PHASES: Phase[] = [
   { t: 0, pop: 16, rate: 1.6, weights: { mite: 1 } },
   { t: 45, pop: 40, rate: 3, weights: { mite: 1, skitter: 0.25 } },
-  { t: 100, pop: 60, rate: 4, weights: { mite: 0.9, skitter: 0.4, twin: 0.18 } },
-  { t: 150, pop: 80, rate: 5, weights: { mite: 0.8, skitter: 0.4, spitter: 0.22, twin: 0.22 } },
-  { t: 200, pop: 105, rate: 6, weights: { mite: 0.7, skitter: 0.4, spitter: 0.25, twin: 0.2, ram: 0.22, popcap: 0.18, bloat: 0.08 } },
+  { t: 100, pop: 55, rate: 3.6, weights: { mite: 0.9, skitter: 0.4, twin: 0.18 } },
+  { t: 150, pop: 72, rate: 4.5, weights: { mite: 0.8, skitter: 0.4, spitter: 0.15, twin: 0.22 } },
+  { t: 200, pop: 95, rate: 5.5, weights: { mite: 0.7, skitter: 0.4, spitter: 0.18, twin: 0.2, ram: 0.22, popcap: 0.18, bloat: 0.08 } },
   { t: 270, pop: 85, rate: 4.5, weights: { mite: 0.8, skitter: 0.5, popcap: 0.25, weaver: 0.15 } },
   { t: 330, pop: 135, rate: 7, weights: { mite: 0.6, skitter: 0.45, spitter: 0.25, ram: 0.25, bloat: 0.14, shell: 0.2, weaver: 0.15, moth: 0.08 } },
   { t: 420, pop: 170, rate: 8.5, weights: { mite: 0.5, skitter: 0.45, spitter: 0.3, ram: 0.3, bloat: 0.18, shell: 0.25, weaver: 0.18, moth: 0.12, leech: 0.12, twin: 0.2 } },
@@ -90,7 +90,7 @@ export interface Formation { t: number; kind: 'ring' | 'stampede' | 'swarm' | 'p
 export const FORMATIONS: Formation[] = [
   { t: 75, kind: 'ring', enemy: 'mite', count: 22 },
   { t: 165, kind: 'swarm', enemy: 'skitter', count: 26 },
-  { t: 225, kind: 'stampede', enemy: 'ram', count: 9 },
+  { t: 225, kind: 'stampede', enemy: 'ram', count: 7 },
   { t: 375, kind: 'ring', enemy: 'twin', count: 22 },
   { t: 455, kind: 'pincer', enemy: 'skitter', count: 40 },
   { t: 505, kind: 'stampede', enemy: 'ram', count: 14 },

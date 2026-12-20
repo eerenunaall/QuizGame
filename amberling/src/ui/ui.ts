@@ -525,11 +525,11 @@ export class UI {
   }
 
   // ================================================================================================ overlays
-  closeOverlay() { this.overlay.innerHTML = ''; this.overlayOpen = false; this.keyHandler = null; this.focusables = []; }
+  closeOverlay() { this.overlay.innerHTML = ''; this.overlayOpen = false; this.keyHandler = null; this.focusables = []; this.hud.classList.remove('overlay-open'); }
+  private openOverlay() { this.overlay.innerHTML = ''; this.overlayOpen = true; this.hud.classList.add('overlay-open'); }
 
   showLevelUp(w: World, choices: Choice[]) {
-    this.overlay.innerHTML = '';
-    this.overlayOpen = true;
+    this.openOverlay();
     const lu = el('div', 'lu interactive');
     const isChestEvo = false;
     lu.append(el('h1', '', esc(t('levelup'))), el('div', 'sub', esc(t('levelup_sub'))));
@@ -567,8 +567,7 @@ export class UI {
   }
 
   showChest(w: World, rewards: Choice[]) {
-    this.overlay.innerHTML = '';
-    this.overlayOpen = true;
+    this.openOverlay();
     const c = el('div', 'chest interactive');
     c.appendChild(el('div', 'cocoon'));
     const title = el('h1', '', esc(t('chest')));
@@ -591,8 +590,7 @@ export class UI {
   }
 
   showPause(w: World) {
-    this.overlay.innerHTML = '';
-    this.overlayOpen = true;
+    this.openOverlay();
     const wrap = el('div', 'screen interactive');
     wrap.style.background = 'rgba(0,0,0,.45)';
     const p = el('div', 'glass panel');
@@ -629,8 +627,7 @@ export class UI {
   }
 
   showResults(w: World, s: RunSummary, freshQuests: string[], cause: string) {
-    this.overlay.innerHTML = '';
-    this.overlayOpen = true;
+    this.openOverlay();
     const wrap = el('div', 'screen interactive');
     wrap.style.background = 'rgba(0,0,0,.5)';
     const p = el('div', 'glass panel results');

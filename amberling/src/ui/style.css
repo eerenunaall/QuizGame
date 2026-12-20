@@ -69,9 +69,9 @@ button { font: inherit; color: inherit; }
 
 /* title */
 .title-wrap { position: absolute; left: calc(5vw + var(--safe-l)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 14px; align-items: flex-start; pointer-events: auto; }
-.logo { font-size: clamp(44px, 9vw, 104px); font-weight: 900; letter-spacing: .04em; line-height: .9; margin: 0;
+.logo { white-space: nowrap; font-size: clamp(34px, 11vw, 104px); font-weight: 900; letter-spacing: .04em; line-height: .9; margin: 0;
   background: linear-gradient(180deg, #fff2c4 0%, #ffc44a 35%, #ff8a10 60%, #8a2a02 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
-  filter: drop-shadow(0 4px 0 rgba(90, 30, 0, .6)) drop-shadow(0 0 30px rgba(255, 140, 20, .45)); position: relative; }
+  filter: drop-shadow(0 3px 3px rgba(60, 20, 0, .55)) drop-shadow(0 0 30px rgba(255, 140, 20, .45)); position: relative; }
 .logo .drip { display: inline-block; animation: drip 4s ease-in-out infinite; transform-origin: top; background: inherit; background-size: 100% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
 @keyframes drip { 0%, 70%, 100% { transform: scaleY(1); } 80% { transform: scaleY(1.12); } 88% { transform: scaleY(.96); } }
 .tagline { margin: 0 0 10px 4px; font-size: clamp(14px, 2vw, 18px); color: var(--ink-dim); font-style: italic; }
@@ -155,6 +155,8 @@ input.seed { pointer-events: auto; border-radius: 999px; border: 1px solid var(-
 .edge-arrow { position: absolute; width: 0; height: 0; border-left: 12px solid transparent; border-right: 12px solid transparent; border-bottom: 22px solid var(--amber); filter: drop-shadow(0 0 6px rgba(255, 160, 40, .9)); }
 .tutorial { position: absolute; bottom: calc(18% + var(--safe-b)); left: 50%; transform: translateX(-50%); padding: 12px 20px; text-align: center; font-size: 15px; max-width: 92vw; animation: fadein .5s ease; }
 
+#hud.overlay-open .action-btn, #hud.overlay-open .tutorial { display: none; }
+
 /* ---------- level up ---------- */
 .lu { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: radial-gradient(circle at 50% 50%, rgba(255, 150, 40, .12), rgba(0, 0, 0, .55)); padding: calc(10px + var(--safe-t)) 10px calc(10px + var(--safe-b)); pointer-events: auto; }
 .lu h1 { margin: 0; font-size: clamp(26px, 5vw, 44px); font-weight: 900; color: var(--amber-hi); text-shadow: 0 0 24px rgba(255, 150, 30, .8), 0 3px 0 #5a2000; animation: pop .5s cubic-bezier(.3, 1.8, .5, 1); }
@@ -215,7 +217,8 @@ input.seed { pointer-events: auto; border-radius: 999px; border: 1px solid var(-
   .lu-card .pips { justify-content: flex-start; }
   .lu-cards { flex-direction: column; align-items: center; gap: 8px; }
   .timer { font-size: 24px; }
-  .title-wrap { left: 50%; transform: translate(-50%, -50%); top: 58%; align-items: center; }
+  .title-wrap { left: 50%; transform: translateX(-50%); top: auto; bottom: calc(5vh + var(--safe-b)); align-items: center; gap: 10px; }
+  .title-wrap .btn { min-width: 240px; padding: 10px 22px; }
   .title-wrap .btn { text-align: center; }
   .abil-list { top: calc(var(--safe-t) + 100px); }
   .panel { padding: 16px; }

@@ -28,7 +28,7 @@ export const ENEMIES: EnemyDef[] = [
     name: { en: 'Skitterling', tr: 'Tıkırtı' }, lore: { en: 'All legs, no manners.', tr: 'Hep bacak, hiç terbiye.' } },
   { id: 'bloat', behavior: 'tank', hp: 80, speed: 1.35, damage: 14, radius: 0.85, weight: 6, xp: 5, biomass: 0.45, color: 0x8a7a9a, accent: 0xffd06a, shape: 'bloat',
     name: { en: 'Grub Bloat', tr: 'Şişko Kurtçuk' }, lore: { en: 'Full of something. Do not ask what.', tr: 'İçi bir şeyle dolu. Ne olduğunu sorma.' } },
-  { id: 'ram', behavior: 'charge', hp: 34, speed: 1.9, damage: 16, radius: 0.6, weight: 3, xp: 3, biomass: 0.18, color: 0x5e4a3a, accent: 0xff8a3a, shape: 'ram',
+  { id: 'ram', behavior: 'charge', hp: 34, speed: 1.9, damage: 13, radius: 0.6, weight: 3, xp: 3, biomass: 0.18, color: 0x5e4a3a, accent: 0xff8a3a, shape: 'ram',
     name: { en: 'Ram Beetle', tr: 'Koç Böceği' }, lore: { en: 'Stares. Stomps. Charges.', tr: 'Bakar. Tepinir. Hücum eder.' } },
   { id: 'spitter', behavior: 'ranged', hp: 18, speed: 1.9, damage: 7, radius: 0.45, weight: 1.2, xp: 2, biomass: 0.1, color: 0x4a6a4a, accent: 0xd0ff3a, shape: 'spitter',
     name: { en: 'Gob Toad', tr: 'Balgam Kurbağa' }, lore: { en: 'Returns the favour.', tr: 'İyiliğe iyilikle karşılık verir.' } },
@@ -46,7 +46,7 @@ export const ENEMIES: EnemyDef[] = [
     name: { en: 'Hymn Moth', tr: 'İlahi Güvesi' }, lore: { en: 'Sings the others brave.', tr: 'Diğerlerine cesaret şarkısı söyler.' } },
   { id: 'leech', behavior: 'leech', hp: 40, speed: 2.9, damage: 4, radius: 0.5, weight: 1.5, xp: 4, biomass: 0.5, color: 0x3a2a3a, accent: 0xff2a4a, shape: 'leech',
     name: { en: 'Sap Leech', tr: 'Özsu Sülüğü' }, lore: { en: 'Drinks your mass. Grows fat on it.', tr: 'Kütleni içer. Onunla şişmanlar.' } },
-  { id: 'stalker', behavior: 'stalker', hp: 260, speed: 2.9, damage: 20, radius: 0.9, weight: 8, xp: 18, biomass: 1, color: 0x2a2a3a, accent: 0xff3a3a, shape: 'stalker',
+  { id: 'stalker', behavior: 'stalker', hp: 260, speed: 2.9, damage: 16, radius: 0.9, weight: 8, xp: 18, biomass: 1, color: 0x2a2a3a, accent: 0xff3a3a, shape: 'stalker',
     name: { en: 'Hollow Stalker', tr: 'Oyuk Takipçi' }, lore: { en: 'An elite hunter. Carries treasure in its gut.', tr: 'Seçkin bir avcı. Midesinde hazine taşır.' } },
 ];
 

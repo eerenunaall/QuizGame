@@ -141,6 +141,7 @@ let runStartedAt = 0;
 let tutorialT = 0;
 let deathCause = '';
 let resultsShown = false;
+let overT = 0;
 let numbersThisFrame = 0;
 let hurtPulse = 0;
 let flashPulse = 0;
@@ -161,7 +162,7 @@ function startRun(mode: RunMode, seed: string) {
   amber.revive();
   sparks.clear(); goo.clear();
   ui.clearFloating();
-  acc = 0; hitStop = 0; timeScale = 1; timeScaleTarget = 1; resultsShown = false; deathCause = '';
+  acc = 0; hitStop = 0; timeScale = 1; timeScaleTarget = 1; resultsShown = false; deathCause = ''; overT = 0;
   runStartedAt = performance.now();
   const ap = params.get('autoplay') as BotProfile | null;
   bot = ap ? new Bot(ap, hashString(seed)) : null;
@@ -435,8 +436,14 @@ function frame(dtReal: number, draw = true) {
     // slow orbiting portrait camera, the creature sits right of centre so the menu can breathe
     const a = menuT * 0.12;
     const portrait = window.innerWidth < window.innerHeight;
-    stage.camera.position.set(Math.sin(a) * 5.2, 2.6, Math.cos(a) * 5.2);
-    stage.camera.lookAt(portrait ? 0 : -1.6 * Math.cos(a), 0.9, portrait ? -1.4 : 1.6 * Math.sin(a));
+    if (portrait) {
+      // creature framed in the upper half, buttons live in the lower half
+      stage.camera.position.set(Math.sin(a) * 6.2, 2.4, Math.cos(a) * 6.2);
+      stage.camera.lookAt(0, -1.1, 0);
+    } else {
+      stage.camera.position.set(Math.sin(a) * 5.2, 2.6, Math.cos(a) * 5.2);
+      stage.camera.lookAt(-1.6 * Math.cos(a), 0.9, 1.6 * Math.sin(a));
+    }
     stage.focus.set(0, 0, 0);
     env!.update(dt, time, stage.focus);
     gameGroup.visible = false;
@@ -471,7 +478,7 @@ function frame(dtReal: number, draw = true) {
       if (bot && (w.choices || w.chestRewards)) w.autoResolve((c) => bot!.pick(w, c));
       else if (w.choices) { state = 'levelup'; ui.showTutorial(null); tutorialT = 0; ui.showLevelUp(w, w.choices); amber.setEmotion('happy', 2); input.clear(); }
       else if (w.chestRewards) { state = 'chest'; ui.showChest(w, w.chestRewards); input.clear(); }
-      if (w.over && state === 'playing') endRun();
+      if (w.over && state === 'playing') { overT += dt; if (overT > (w.won ? 0.6 : 1.9)) endRun(); } // let the death/victory beat land first
       if (tutorialT > 0) { tutorialT -= dt; if (tutorialT <= 0 || w.time > 12) { ui.showTutorial(null); tutorialT = 0; } }
       // auto quality: sustained low frame rate steps the preset down (never up during a run)
       if (save.settings.quality === 'auto' && !params.get('q')) {
