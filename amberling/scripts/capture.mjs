@@ -26,7 +26,7 @@ for (let i = 0; i < +frames; i++) {
 console.log(`captured ${frames} frames in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 await browser.close();
 if (+frames > 1) {
-  const fps = Math.round(60 / +steps);
+  const fps = Math.max(1, Math.round(60 / +steps));
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', `${out}/f%04d.png`,
     '-vf', `scale=${process.env.GIFW ?? 560}:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`,
     `qa-out/${name}.gif`]);
