@@ -233,6 +233,8 @@ export class ResinLimbs {
     const ax = s.x + this.tmpA.x, ay = s.bodyY + this.tmpA.y, az = s.z + this.tmpA.z;
     const seg = r * 0.17;
     const T = this.tail, TP = this.tailPrev;
+    // teleport guard: if the body jumped (run start, fast-forward, revive) rebuild the tail where it is
+    if (this.tailInit && Math.hypot(T[3] - ax, T[5] - az) > seg * TAIL_N * 1.5) this.tailInit = false;
     if (!this.tailInit) {
       for (let i = 0; i < TAIL_N; i++) {
         toWorld(0, 0, -i * seg, this.tmpB);
