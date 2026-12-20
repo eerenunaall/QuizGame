@@ -73,7 +73,7 @@ export class Boss {
   private applyDamage(w: World, dmg: number, src: number, hx: number, hy: number) {
     if (!this.alive || this.introT > 0 || this.dying > 0) return;
     let d = dmg * (src < 200 ? w.dmgMul() : 1);
-    if (w.rng.chance(w.stats.crit)) d *= w.stats.critMult;
+    if (w.rng.chance(w.critChance(this.def.kind))) d *= w.stats.critMult;
     this.hp -= d;
     this.flash = 1;
     const key = src < 200 ? (w.abilities.find((a) => a.gidx === src)?.def.id ?? 'other') : 'other';

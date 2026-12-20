@@ -10,7 +10,7 @@ import { EnemyStore, ProjectileStore, PickupStore, ZoneStore, FragmentStore, PU,
 import { WorldLayout } from './worldgen.ts';
 import { ABILITIES, ABILITY_BY_ID, abilityStatsAt, maxLevelFor } from '../data/abilities.ts';
 import { MUTATIONS, MUTATION_BY_ID, SYNERGIES, ZERO_STATS, type Stats } from '../data/mutations.ts';
-import { ENEMIES, ENEMY_INDEX, BOSS_BY_ID } from '../data/enemies.ts';
+import { ENEMIES, ENEMY_INDEX, BOSS_BY_ID, type PathogenKind } from '../data/enemies.ts';
 import { CHARACTER_BY_ID, type CharacterDef } from '../data/characters.ts';
 import { BIOME_BY_ID, type BiomeDef } from '../data/biomes.ts';
 import { PLAYER, RUN, PHASES, FORMATIONS, ELITES, META_UPGRADES, xpForLevel, enemyHpMul, enemyDmgMul, type Phase } from '../data/balance.ts';
@@ -468,7 +468,7 @@ export class World {
   private choicePool(): Choice[] {
     const pool: Choice[] = [];
     const slotsA = this.abilities.length < 6;
-    const normalMuts = Object.keys(this.mutations).filter((id) => !MUTATION_BY_ID[id]?.rare).length;
+    const normalMuts = Object.keys(this.mutations).filter((id) => !MUTATION_BY_ID[id]?.rare && !MUTATION_BY_ID[id]?.medicine).length;
     const slotsM = normalMuts < 6;
     for (const a of this.abilities) {
       if (a.def.evolved) continue;
@@ -488,7 +488,7 @@ export class World {
       const lv = this.mutations[m.id] ?? 0;
       if (lv >= m.maxLevel) continue;
       if ((m.minLevel ?? 0) > this.player.level) continue;
-      if (lv === 0 && !m.rare && !slotsM) continue;
+      if (lv === 0 && !m.rare && !m.medicine && !slotsM) continue;
       pool.push({ kind: 'mutation', id: m.id, level: lv + 1, rare: m.rare });
     }
     return pool;
@@ -986,6 +986,13 @@ export class World {
   // =====================================================================================
   // damage
   // =====================================================================================
+  /** crit chance against one class of microbe: the base chance plus that class's medicine (capped at 95%) */
+  critChance(kind: PathogenKind): number {
+    const s = this.stats;
+    const extra = kind === 'virus' ? s.critVirus : kind === 'bacteria' ? s.critBacteria : kind === 'fungus' ? s.critFungus : s.critParasite;
+    return Math.min(0.95, s.crit + extra);
+  }
+
   /**
    * Damage pipeline: base × (1 + Σ additive might) × Π multipliers (glass body, shock, corrosion, shatter) × crit.
    * `depth` bounds proc recursion; procs beyond RUN.maxProcDepth or the per-tick budget are dropped.
@@ -1006,7 +1013,7 @@ export class World {
       if ((dx / d) * E.fx[i] + (dy / d) * E.fy[i] > 0.35) dmg *= 0.3;
     }
     let crit = false;
-    if ((flags & DF.Crit || src < 200) && this.rng.chance(this.stats.crit)) { dmg *= this.stats.critMult; crit = true; }
+    if ((flags & DF.Crit || src < 200) && this.rng.chance(this.critChance(def.kind))) { dmg *= this.stats.critMult; crit = true; }
     const dealt = Math.min(dmg, E.hp[i]);
     E.hp[i] -= dmg;
     E.flash[i] = 1;

@@ -34,8 +34,15 @@ describe('content integrity', () => {
     }
   });
 
-  it('24 passives + 6 rares, 8+ synergies with valid references', () => {
-    expect(MUTATIONS.filter((m) => !m.rare).length).toBe(24);
+  it('28 passives (24 + 4 medicines) + 6 rares, 8+ synergies with valid references', () => {
+    expect(MUTATIONS.filter((m) => !m.rare).length).toBe(28);
+    // each medicine raises crit against exactly one class of microbe, and explains itself
+    const meds = MUTATIONS.filter((m) => m.medicine);
+    expect(meds.length).toBe(4);
+    for (const m of meds) {
+      expect(Object.keys(m.perLevel).filter((k) => k.startsWith('crit')).length).toBe(1);
+      expect(m.fact?.tr && m.fact?.en).toBeTruthy();
+    }
     expect(MUTATIONS.filter((m) => m.rare).length).toBe(6);
     expect(SYNERGIES.length).toBeGreaterThanOrEqual(8);
     const ids = new Set([...ABILITIES.map((a) => a.id), ...MUTATIONS.map((m) => m.id)]);

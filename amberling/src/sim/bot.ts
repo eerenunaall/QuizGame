@@ -33,6 +33,9 @@ export class Bot {
         if (c.id === 'might' || c.id === 'haste') s += 3;
         if (c.id === 'bulk' || c.id === 'membrane' || c.id === 'regen') s += this.profile === 'expert' ? 3.5 : 2;
         if (c.rare) s += 5;
+        // medicines: worth it against the microbes that are actually on the field (bacteria are the most common)
+        if (c.id === 'penicillin') s += 2.5;
+        if (c.id === 'oseltamivir') s += 1.5;
       }
       if (this.profile === 'optimizer' && c.kind === 'ability' && c.level === 1) {
         const d = ABILITY_BY_ID[c.id];

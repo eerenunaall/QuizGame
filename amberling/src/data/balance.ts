@@ -5,7 +5,7 @@
 import type { L } from './abilities.ts';
 import type { Stats } from './mutations.ts';
 
-export const BALANCE_VERSION = 'b11';
+export const BALANCE_VERSION = 'b12';
 
 export const RUN = {
   bossTimes: [270, 540, 810] as const, // 4:30, 9:00, 13:30

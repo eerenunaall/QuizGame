@@ -105,7 +105,8 @@ export function choiceInfo(c: Choice, w: World | null): { icon: string; name: st
     let pips = '';
     for (let k = 1; k <= m.maxLevel; k++) pips += `<i class="${k < c.level ? 'on' : k === c.level ? 'next' : ''}"></i>`;
     const tag = m.rare ? t('rare') : c.level === 1 ? t('new') : `${t('level')} ${c.level}`;
-    return { icon: iconSvg(m.icon, m.color, 72), name: tl(m.name), desc: tl(m.desc), tag, tagCls: m.rare ? 'rare' : '', delta: '', pips, evo: false };
+    const desc = esc(tl(m.desc)) + (m.fact ? `<div class="fact">${esc(tl(m.fact))}</div>` : '');
+    return { icon: iconSvg(m.icon, m.color, 72), name: tl(m.name), desc, tag, tagCls: m.rare ? 'rare' : '', delta: '', pips, evo: false };
   }
   if (c.kind === 'heal') return { icon: iconSvg('heart', 0xff4a6a, 72), name: t('heal_choice'), desc: t('heal_choice_d'), tag: '', tagCls: '', delta: '', pips: '', evo: false };
   return { icon: iconSvg('skull', 0xf0e6d0, 72), name: t('fossil_choice'), desc: t('fossil_choice_d'), tag: '', tagCls: '', delta: '', pips: '', evo: false };
@@ -548,6 +549,8 @@ export class UI {
       cards.appendChild(card);
     });
     lu.appendChild(cards);
+    // medicine cards carry a real-world safety reminder
+    if (choices.some((c) => c.kind === 'mutation' && MUTATION_BY_ID[c.id]?.medicine)) lu.appendChild(el('div', 'med-note', esc(t('med_note'))));
     const row = el('div', 'row');
     if (w.rerolls > 0) row.appendChild(this.btn(`🎲 ${t('reroll')} (${w.rerolls})`, 'small', () => this.api.reroll()));
     if (w.banishes > 0) {

@@ -1,5 +1,46 @@
 # CHANGELOG
 
+## 0.3.0 — 2026-12-20 · jelly antibody, toon light, medicines
+### Hero
+- **The hero is a jelly antibody.**
+  - It is a chunky, translucent Y raymarched as an SDF (`src/render/sdfhero.ts`).
+  - Face: big glossy toon eyes with two catchlights, a small smile, blush, and brows that appear only with emotion.
+  - Bubbles drift up through the jelly, and a drip stretches off the tail and lets go.
+- **Toon gel shading:**
+  - three soft-edged light bands, with shadows shifted toward deep blue;
+  - hard catchlights and a thin-film (soap-bubble) rim;
+  - refraction: the inside of the jelly is ray-traced;
+  - premultiplied transparency.
+- **Medicines are swallowed.**
+  - A chosen medicine or nutrient drops in as a two-tone capsule, plops into the jelly, sinks to the belly and fizzes away in a coloured cloud.
+  - When it finishes dissolving, the body takes on the build: its colour drifts toward what you have taken, damage items pump the arms, and health items make it bigger.
+
+### Medicines and education
+- 4 new medicines raise crit chance against one class of microbe. There are no immunity rules: it is simple and it stacks.
+  - Penicillin → bacteria
+  - Oseltamivir → viruses
+  - Fluconazole → fungi
+  - Albendazole → parasites
+- Medicines have their own category and do not use a passive slot.
+- The passives were renamed after real immune molecules and nutrients: Interferon, Vitamin C, Iron, Zinc, Histamine, Adrenaline, Vitamin D, Interleukin-2, Chemokine, Glucose, Vitamin K, Vitamin A, Memory Cell, Protein, Fibrin, Perforin, Cold Compress.
+- Every card shows a one-line, fact-checked "what it really does" note (TR/EN).
+- A level-up offering a medicine shows a safety line: real medicine only with a doctor and a grown-up.
+
+### Look
+- **Toon lighting for the whole world** (`src/render/toon.ts`): three's physical direct-light term is patched once, so every surface gets painted light bands and a thresholded specular. Light intensities are lowered. Props get a soft painted contour.
+- **Living body:** every prop pulses with the 72 bpm heartbeat. The pulse travels across the tissue, and blood vessels swell and flush with each beat.
+- **Lungs** are pink alveolar tissue: grape-like alveolar sacs wrapped in capillaries, cilia, and Aspergillus.
+- **Fever Front:** inflamed tissue with pus-headed pustules.
+- **Body fungi:** Aspergillus (spore chains) and Candida (budding hyphae) replace mushrooms everywhere.
+- **Stomach:** the flat green acid sheets are gone.
+
+### Readability ("colour ownership")
+- **Enemy bullets** own hot magenta. No microbe class, friendly effect or tissue uses it.
+- **Friendly buds** are hero cyan.
+- **Kill splatter** is fewer, smaller, darker drops, so it no longer reads as pickups.
+- **The NET trail** is drawn as a web of fibres, not a dark puddle.
+- **The beam** is a crisp toon beam (gold core, thin sheath) instead of a white blow-out.
+
 ## 0.2.0 — 2026-12-20 · visual overhaul
 ### Changed: the hero is no longer a blob
 - The Amberling now **walks** on six liquid-resin tentacle legs (`src/render/limbs.ts`):

@@ -101,6 +101,7 @@ const S = {
   tutorial_auto: { tr: 'Saldırıların kendiliğinden. Sen sadece hayatta kal ve ye.', en: 'You attack on your own. Just survive and eat.' },
   tutorial_split: { tr: 'Boşluk / ⦿: Bölün — parçaların avlanır. Tekrar bas: Birleş ve yolundakini ez.', en: 'Space / ⦿: Split — fragments hunt. Press again: Recall and crush everything in the way.' },
   evolves_with: { tr: 'Evrim için', en: 'Evolves with' },
+  med_note: { tr: '💊 Gerçek ilaçları yalnızca doktor önerisiyle ve bir büyüğünle kullan.', en: '💊 Only take real medicine when a doctor says so, with a grown-up.' },
   next: { tr: 'Sonraki', en: 'Next' },
   wip_note: { tr: 'Erken sürüm · tüm görseller kodla üretilir', en: 'Early build · every visual is generated in code' },
   fps: { tr: 'FPS', en: 'FPS' },

@@ -19,7 +19,8 @@ import { ABILITIES } from './data/abilities.ts';
 import { ENEMIES } from './data/enemies.ts';
 import { BIOME_BY_ID } from './data/biomes.ts';
 import { SKIN_BY_ID } from './data/characters.ts';
-import { SYNERGIES } from './data/mutations.ts';
+import { SYNERGIES, MUTATION_BY_ID } from './data/mutations.ts';
+import type { Choice } from './sim/types.ts';
 import { ABILITY_BY_ID } from './data/abilities.ts';
 import { RUN } from './data/balance.ts';
 import { load, store, defaultSave, recordRun, attunements, unlockedAbilities, buyMeta, refundMeta, type SaveData } from './persist/save.ts';
@@ -106,7 +107,7 @@ const ui = new UI(uiRoot, {
   save: () => save,
   persist: () => { store(save); },
   startRun: (o) => startRun(o.mode, o.seed),
-  choose: (i) => { if (!world) return; world.choose(i); afterChoice(); },
+  choose: (i) => { if (!world) return; const c = world.choices?.[i]; world.choose(i); swallowChoice(c); afterChoice(); },
   reroll: () => { if (world?.reroll()) ui.showLevelUp(world, world.choices!); },
   banish: (i) => { if (world?.banish(i)) { if (world.choices) ui.showLevelUp(world, world.choices); else afterChoice(); } },
   skip: () => { world?.skip(); afterChoice(); },
@@ -193,6 +194,7 @@ function startRun(mode: RunMode, seed: string) {
     startTime: params.has('t') ? Number(params.get('t')) : undefined,
   };
   world = new World(cfg);
+  refreshHeroBuild(world);
   ensureEnv(world.biome.id, world.layout, 'run:' + seed + ':' + world.biome.id + ':' + quality.name);
   const skin = params.get('skin') ?? sel.skin;
   amber.setSkin(SKIN_BY_ID[skin] ?? SKIN_BY_ID.amber, sel.accessory);
@@ -223,6 +225,32 @@ function startRun(mode: RunMode, seed: string) {
   audio.boss = false;
   audio.startMusic();
   stage.updateCamera(0, world.player.x, world.player.y, 0, 0, world.player.radius, true);
+}
+
+/** a chosen medicine / nutrient arrives as a capsule that the jelly swallows and dissolves */
+function swallowChoice(c: Choice | undefined) {
+  if (!c || c.kind !== 'mutation' || !amber.sdf) return;
+  const m = MUTATION_BY_ID[c.id];
+  if (!m) return;
+  const [a, b] = m.pill ?? [m.color, 0xf4f4f0];
+  amber.sdf.swallow(a, b);
+  pendingBuild = true;
+}
+let pendingBuild = false;
+function onPillDissolved() { if (world && pendingBuild) { refreshHeroBuild(world); audio.play('xp'); } }
+
+/** the build, as the body shows it (see Amber.setBuild) */
+function refreshHeroBuild(w: World) {
+  const tint = new THREE.Color(0, 0, 0);
+  let n = 0;
+  for (const [id, lv] of Object.entries(w.mutations)) {
+    const m = MUTATION_BY_ID[id];
+    if (!m || !lv) continue;
+    tint.add(new THREE.Color((m.pill ?? [m.color])[0]).multiplyScalar(lv));
+    n += lv;
+  }
+  const s = w.stats;
+  amber.setBuild(Math.min(1, s.might / 0.4 + s.armor * 0.06), n ? tint.multiplyScalar(1 / n) : null, Math.min(0.32, n * 0.022), 1 + Math.min(0.2, s.maxHp * 0.28));
 }
 
 function afterChoice() {
@@ -330,7 +358,8 @@ function handleFx(e: FxEvent) {
           for (let k = 0; k < 2; k++) gibs.spawn(1, e.x, e.y, 0.07 + Math.random() * 0.05, body);
         }
       }
-      goo.burst(e.x, e.y, engulf ? 5 : 9, engulf ? 3 : 5, col, 0.28 + e.a * 0.2, 0.9, { y: 0.5, up: 1.2, gravity: 14, drag: 1.2, decal: true });
+      // splatter, not orbs: few, small, darker than the living microbe so it never reads as a pickup
+      goo.burst(e.x, e.y, engulf ? 3 : 5, engulf ? 3 : 4.5, tmpC.copy(col).multiplyScalar(0.5), 0.14 + e.a * 0.1, 0.55, { y: 0.5, up: 1.2, gravity: 16, drag: 1.2, decal: true });
       sparks.burst(e.x, e.y, 4, 4, enemyColor[ty] ?? WHITE, 0.25, 0.3);
       if (engulf) {
         const p = w.player;
@@ -403,8 +432,8 @@ function handleFx(e: FxEvent) {
     }
     case Fx.Chain: entities.bolt(e.x, e.y, e.a, e.b, ABILITY_BY_ID[e.s]?.color ?? 0x9ad8ff); sparks.burst(e.a, e.b, 4, 3, ICE, 0.25, 0.25); audio.play('zap', 1, pan(e.a)); break;
     case Fx.Beam: audio.play('beam'); break;
-    case Fx.Splat: goo.burst(e.x, e.y, 6, 3, e.b === 99 ? AMBER : C(0x9aff4a), 0.25, 0.6, { gravity: 14, up: 1, decal: true }); break;
-    case Fx.ChestOpen: audio.play('chest'); rings.spawn(e.x, e.y, 5, GOLD, 0.8); sparks.burst(e.x, e.y, 50, 6, GOLD, 0.35, 1, { up: 2, gravity: 3 }); break;
+    case Fx.Splat: goo.burst(e.x, e.y, 6, 3, e.b === 99 ? AMBER : C(0xd0208a), 0.2, 0.5, { gravity: 14, up: 1, decal: true }); break;
+    case Fx.ChestOpen: for (const r of w.chestRewards ?? []) swallowChoice(r); audio.play('chest'); rings.spawn(e.x, e.y, 5, GOLD, 0.8); sparks.burst(e.x, e.y, 50, 6, GOLD, 0.35, 1, { up: 2, gravity: 3 }); break;
     case Fx.BossIntro: ui.bossIntro(e.s); audio.play('boss'); audio.boss = true; stage.addTrauma(0.4); rings.spawn(e.x, e.y, 6, RED, 1.2); break;
     case Fx.BossPhase: stage.addTrauma(0.6); rings.spawn(e.x, e.y, 7, RED, 0.8); audio.play('boss'); hitStop = 0.12; break;
     case Fx.BossDeath:
@@ -456,7 +485,7 @@ function handleFx(e: FxEvent) {
     case Fx.Slam: rings.spawn(e.x, e.y, 1.6 + e.a * 0.2, AMBER, 0.3); stage.addTrauma(0.08); audio.play('hit', 1.2); break;
     case Fx.Vacuum: rings.spawn(e.x, e.y, 14, C(0x7ad8ff), 0.9); audio.play('recall'); break;
     case Fx.Revive: amber.revive(); rings.spawn(e.x, e.y, 6, GOLD, 1); audio.play('levelup'); timeScaleTarget = 1; break;
-    case Fx.EnemyShoot: sparks.burst(e.x, e.y, 3, 2, C(0xa0ff4a), 0.2, 0.2, { y: 0.6 }); break;
+    case Fx.EnemyShoot: sparks.burst(e.x, e.y, 3, 2, C(0xff3ac8), 0.2, 0.2, { y: 0.6 }); break;
   }
 }
 
@@ -589,7 +618,7 @@ function frame(dtReal: number, draw = true) {
     entities.setFragSkin(amber.gelColor);
     // the body drags a thin film that bridges footprints into one merged trail; fragments smear their own
     if (Number.isNaN(lastTrail.x) || Math.abs(lastTrail.x - px) + Math.abs(lastTrail.y - pz) > 4) lastTrail.set(px, pz);
-    if (p.alive && Math.hypot(lastTrail.x - px, lastTrail.y - pz) > 0.12) { gel.smear(lastTrail.x, lastTrail.y, px, pz, p.radius * 0.42, 0.15, 0); lastTrail.set(px, pz); }
+    if (p.alive && !amber.sdf && Math.hypot(lastTrail.x - px, lastTrail.y - pz) > 0.12) { gel.smear(lastTrail.x, lastTrail.y, px, pz, p.radius * 0.42, 0.15, 0); lastTrail.set(px, pz); }
     const F = w.frags;
     for (let i = 0; i < F.count; i++) gel.splat(F.x[i], F.y[i], 0.22 + Math.sqrt(F.mass[i]) * 0.09, visualDt * 3.2, 0);
     gel.update(stage.renderer, visualDt, stage.focus.x, stage.focus.z);
@@ -630,6 +659,7 @@ document.addEventListener('visibilitychange', () => {
 // ------------------------------------------------------------------------------------------------- boot
 amber.setSkin(SKIN_BY_ID[params.get('skin') ?? save.selected.skin] ?? SKIN_BY_ID.amber, save.selected.accessory);
 amber.setSdf(params.get('hero') !== 'legacy');
+if (amber.sdf) amber.sdf.onDissolved = () => onPillDissolved();
 ui.showTitle();
 if (params.has('autoplay') || params.has('play')) {
   const mode = (params.get('mode') as RunMode) ?? 'normal';

@@ -203,6 +203,26 @@ export class Amberling {
   private legless = false;
   /** the SDF-raymarched antibody hero (replaces every mesh part of the body when on) */
   sdf: SdfHero | null = null;
+  private skinPal: HeroPalette = ANTIBODY_ICE;
+  private buildTint = new THREE.Color(); private buildAmt = 0; private buildScale = 1;
+
+  /**
+   * The run's build shows on the body: medicines and nutrients taken so far tint the jelly toward their colours,
+   * damage items pump the arms, health items make it bigger.
+   */
+  setBuild(muscle: number, tint: THREE.Color | null, amount: number, size: number) {
+    if (tint) this.buildTint.copy(tint);
+    this.buildAmt = tint ? amount : 0;
+    this.buildScale = size;
+    if (this.sdf) { this.sdf.muscleTarget = muscle; this.applyBuild(); }
+  }
+
+  private applyBuild() {
+    if (!this.sdf) return;
+    const p = this.skinPal, k = this.buildAmt, c = new THREE.Color();
+    const mixHex = (h: number, w: number) => c.set(h).lerp(this.buildTint, w).getHex();
+    this.sdf.setPalette({ ...p, base: mixHex(p.base, k), base2: mixHex(p.base2, k * 0.8), rim: mixHex(p.rim, k * 0.5) });
+  }
   /** colour of the gel this skin leaves on the floor */
   readonly gelColor = new THREE.Color(0xd0141e);
   /** forwarded from the legs: footprints / drips for the game's decal + particle systems */
@@ -456,7 +476,8 @@ export class Amberling {
     this.irisMat.color.set(skin.dimple ? 0xa82010 : 0x3a2a60);
     this.buildAccessory(accessory);
     this.buildCreepy(!!skin.creepy);
-    if (this.sdf) { this.sdf.setPalette(heroPalette(skin)); this.heart.visible = false; this.accessory.visible = false; this.stitches.visible = false; }
+    this.skinPal = heroPalette(skin);
+    if (this.sdf) { this.applyBuild(); this.heart.visible = false; this.accessory.visible = false; this.stitches.visible = false; }
   }
 
   private buildCreepy(on: boolean) {
@@ -701,7 +722,7 @@ export class Amberling {
     this.light.position.y = this.yawGroup.position.y + 0.2;
 
     if (this.sdf) {
-      this.sdf.update(dt, 0, 0, this.faceYaw, st.vx, st.vz, bodyR / 0.5 * 0.72);
+      this.sdf.update(dt, 0, 0, this.faceYaw, st.vx, st.vz, bodyR / 0.5 * 0.72 * this.buildScale);
       this.sdf.mesh.position.y += (this.bodyY.x - 1.35) * 0.6; // crouch / death sag
       this.light.position.y = 1.2 * bodyR / 0.5;
     } else this.arms.update(dt, Math.min(1, speed / 6), this.limbs.bob, this.deadT >= 0, this.root);
@@ -893,6 +914,6 @@ export function heroPalette(skin: SkinDef): HeroPalette {
   const base = body.clone().lerp(new THREE.Color(1, 1, 1), 0.42);
   const base2 = body.clone().multiplyScalar(0.55).lerp(new THREE.Color(0x2a1060), 0.25);
   const hsl = { h: 0, s: 0, l: 0 }; body.getHSL(hsl);
-  const iris = new THREE.Color().setHSL((hsl.h + 0.5) % 1, 0.75, 0.42);
+  const iris = new THREE.Color().setHSL((hsl.h + 0.6) % 1, 0.6, 0.16); // deep, near-navy: big toon eyes read best dark
   return { base: base.getHex(), base2: base2.getHex(), rim: new THREE.Color(skin.rim).getHex(), tip: core.getHex(), iris: iris.getHex(), ink: base2.clone().multiplyScalar(0.25).getHex() };
 }

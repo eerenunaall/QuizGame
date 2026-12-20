@@ -99,13 +99,14 @@ export function generateChunk(cx: number, cy: number, seed: number, biome: Biome
         break;
       }
       case 'grove': {
-        const n = rng.int(4, 9);
+        const hasMush = (w.mushroom ?? 0) > 0;
+        const n = hasMush ? rng.int(4, 9) : rng.int(1, 3);
         for (let k = 0; k < n; k++) {
           const a = rng.angle(), d = rng.range(0.4, 2.6);
-          add('mushroom', vx + Math.cos(a) * d, vy + Math.sin(a) * d, rng.range(0.5, 1.5));
+          add(hasMush ? 'mushroom' : 'root', vx + Math.cos(a) * d, vy + Math.sin(a) * d, rng.range(0.5, 1.5));
         }
         for (let k = 0; k < rng.int(1, 3); k++) add('root', vx + rng.range(-2, 2), vy + rng.range(-2, 2), rng.range(0.8, 1.6));
-        for (let k = 0; k < 8; k++) add('grass', vx + rng.range(-3.5, 3.5), vy + rng.range(-3.5, 3.5), rng.range(0.6, 1.3));
+        for (let k = 0; k < Math.round(8 * Math.min(1, (w.grass ?? 1) / 1.5)); k++) add('grass', vx + rng.range(-3.5, 3.5), vy + rng.range(-3.5, 3.5), rng.range(0.6, 1.3));
         if (rng.chance(w.lantern ?? 0)) add('lantern', vx + rng.range(-1, 1), vy + rng.range(-1, 1), 1);
         break;
       }
@@ -113,7 +114,7 @@ export function generateChunk(cx: number, cy: number, seed: number, biome: Biome
         const n = rng.int(2, 5);
         for (let k = 0; k < n; k++) add(rng.chance((w.crystal ?? 0) / ((w.crystal ?? 0) + (w.rock ?? 1))) ? 'crystal' : 'rock',
           vx + rng.range(-2.2, 2.2), vy + rng.range(-2.2, 2.2), rng.range(0.5, 1.4));
-        if (rng.chance(0.5)) add('bones', vx + rng.range(-2, 2), vy + rng.range(-2, 2), rng.range(0.7, 1.1));
+        if (rng.chance(0.5) && (w.bones ?? 0) > 0) add('bones', vx + rng.range(-2, 2), vy + rng.range(-2, 2), rng.range(0.7, 1.1));
         break;
       }
       case 'shrine': {
@@ -130,10 +131,10 @@ export function generateChunk(cx: number, cy: number, seed: number, biome: Biome
         break;
       }
       default: {
-        add('puddle', vx, vy, rng.range(1.2, 2.6));
+        if ((w.puddle ?? 0) > 0) add('puddle', vx, vy, rng.range(1.2, 2.6));
         for (let k = 0; k < rng.int(3, 7); k++) {
           const a = rng.angle(), d = rng.range(1.6, 3.2);
-          add(rng.chance(0.5) ? 'grass' : 'mushroom', vx + Math.cos(a) * d, vy + Math.sin(a) * d, rng.range(0.5, 1));
+          add(rng.chance(0.5) || !(w.mushroom ?? 0) ? 'grass' : 'mushroom', vx + Math.cos(a) * d, vy + Math.sin(a) * d, rng.range(0.5, 1));
         }
       }
     }

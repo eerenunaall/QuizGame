@@ -99,6 +99,12 @@ function script(dt: number) {
     for (const f of [3.95, 4.1, 4.25]) if (Math.abs(t - f) < dt / 2) amber.attack(Math.PI / 2, 0.45);
     if (Math.abs(t - 3.0) < dt / 2) amber.hit(pos.x + 1.5, pos.y + 2, 0.8);
     if (Math.abs(t - 0.2) < dt / 2) amber.setEmotion('angry', 9);
+  } else if (scene === 'sdf' && params.get('pill')) {
+    // medicine demo: two capsules are swallowed and dissolve, then the build pumps the arms
+    tv.set(0, 0);
+    if (Math.abs(t - 0.3) < dt / 2) sdf?.swallow(0x3a7ad8, 0xf4f4ee);
+    if (Math.abs(t - 0.9) < dt / 2) sdf?.swallow(0xf0c030, 0x9a9aa8);
+    if (Math.abs(t - 3.2) < dt / 2 && sdf) sdf.muscleTarget = 1;
   } else if (scene === 'sdf') {
     if (t > 2.6 && t < 3.6) tv.set(1, 0.2); else tv.set(0, 0);
     for (const [b, sd] of [[0.8, 1], [1.5, -1], [2.2, 1]] as const) if (Math.abs(t - b) < dt / 2) sdf?.attack(sd);

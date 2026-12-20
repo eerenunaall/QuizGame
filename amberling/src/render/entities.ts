@@ -88,9 +88,16 @@ const ZONE_FS = /* glsl */ `
       float m = smoothstep(edge, edge - 0.15, d);
       bool fire = mod(floor(vZ.z / 4.0), 2.0) > 0.5;
       float gloss = pow(clamp(1.0 - length(c - vec2(-0.12, 0.12)) * 3.0, 0.0, 1.0), 3.0);
-      col = vC * 0.22 + gloss * 0.45 + vec3(0.25, 0.1, 0.02) * smoothstep(edge - 0.15, edge, d);
+      // a NET (neutrophil extracellular trap): a sticky web of DNA fibres, so it reads as a net, not a puddle
+      vec2 wq = c * 9.0 + seed * 3.0;
+      vec2 wr = mat2(0.8, -0.6, 0.6, 0.8) * wq;
+      float f1 = 1.0 - smoothstep(0.0, 0.12, abs(sin(wq.x + 0.6 * sin(wq.y * 0.7))) );
+      float f2 = 1.0 - smoothstep(0.0, 0.12, abs(sin(wr.y + 0.6 * sin(wr.x * 0.8))) );
+      float fib = max(f1, f2) * (0.6 + 0.4 * fbm(c * 6.0 + seed));
+      float rim = smoothstep(edge - 0.12, edge - 0.03, d) * m;
+      col = vC * (0.18 + fib * 1.1 + rim * 0.9) + gloss * 0.2;
       if (fire) { float fl = fbm(c * 6.0 + vec2(0.0, -uTime * 2.0)); col = mix(col, vec3(1.6, 0.55, 0.12) * (0.6 + fl), smoothstep(0.35, 0.8, fl) * m); }
-      a = m * 0.62 * fadeOut;
+      a = m * (0.14 + fib * 0.55 + rim * 0.4) * fadeOut;
     } else if (kind == 1) { // gravity well: spiral arms
       float sw = sin(ang * 3.0 + d * 12.0 - uTime * 6.0);
       float m = smoothstep(1.0, 0.7, d);
@@ -144,11 +151,13 @@ const BEAM_FS = /* glsl */ `
   void main(){
     float across = abs(vUv.y - 0.5) * 2.0;
     float flow = sin(vUv.x * 30.0 - uTime * 40.0) * 0.5 + 0.5;
-    float core = exp(-across * across * 14.0);
-    float glow = exp(-across * 3.0) * (0.55 + 0.45 * flow);
+    // toon beam: a crisp hot core with a hard edge, a thin coloured sheath and a soft, quiet halo
+    float core = 1.0 - smoothstep(0.16, 0.24, across);
+    float sheath = (1.0 - smoothstep(0.42, 0.5, across)) * (0.6 + 0.4 * flow);
+    float glow = exp(-across * 4.0) * 0.25;
     float tip = smoothstep(1.0, 0.85, vUv.x) * smoothstep(0.0, 0.04, vUv.x);
-    vec3 col = (uColor * glow * 1.3 + mix(uColor, vec3(1.0, 0.97, 0.9), 0.6) * core * 1.3) * tip;
-    float a = clamp(glow + core, 0.0, 1.0) * tip * uAlpha;
+    vec3 col = (uColor * (sheath * 0.45 + glow) + mix(uColor, vec3(1.0, 0.97, 0.9), 0.5) * core * 0.75) * tip;
+    float a = clamp(glow + sheath * 0.6 + core, 0.0, 1.0) * tip * uAlpha;
     gl_FragColor = vec4(col * uAlpha, a);
   }`;
 
@@ -172,9 +181,10 @@ interface Bolt { mesh: THREE.Mesh; t: number; ax: number; az: number; bx: number
 interface Tele { x: number; z: number; r: number; life: number; max: number; kind: number; ang: number; len: number }
 
 // XP reads as cool sap-crystals so it never competes with the warm amber hero or hostile reds
-const XP_COLORS = [new THREE.Color(0.32, 0.78, 0.9), new THREE.Color(0.42, 0.95, 0.55), new THREE.Color(0.7, 0.5, 1.0), new THREE.Color(1.0, 0.82, 0.5)];
+// rewards own the hero's family (cyan → white → gold): never the pathogen colours (green/violet/yellow/orange)
+const XP_COLORS = [new THREE.Color(0.3, 0.8, 1.0), new THREE.Color(0.75, 0.95, 1.0), new THREE.Color(1.0, 0.84, 0.42), new THREE.Color(1.2, 1.15, 1.05)];
 const ZONE_COLORS: Record<number, THREE.Color> = {
-  [ZK.Trail]: new THREE.Color(0xc06a10), [ZK.Well]: new THREE.Color(0x9a6aff), [ZK.Mold]: new THREE.Color(0x4a7a2a),
+  [ZK.Trail]: new THREE.Color(0x2a9ad8), [ZK.Well]: new THREE.Color(0xe0a830), [ZK.Mold]: new THREE.Color(0x6a3aa0),
   [ZK.Bramble]: new THREE.Color(0x6a3a20), [ZK.Telegraph]: new THREE.Color(0xff3020), [ZK.Bomb]: new THREE.Color(0xff8a2a),
   [ZK.Root]: new THREE.Color(0x6a4a20), [ZK.Shockline]: new THREE.Color(0xff3020),
 };
@@ -265,7 +275,7 @@ export class EntityRenderer {
     this.fragEyes = inst(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0x0a0503 }), caps.frags * 2, false);
     this.orbs = inst(new THREE.IcosahedronGeometry(1, 2), globMaterial(1.8, false, t), 128);
     const bud = new THREE.ConeGeometry(0.18, 0.5, 6); bud.translate(0, 0.25, 0);
-    this.buds = inst(bud, new THREE.MeshStandardMaterial({ color: 0x8aff6a, emissive: 0x3a8a1a, emissiveIntensity: 1 }), 32, false);
+    this.buds = inst(bud, new THREE.MeshStandardMaterial({ color: 0x9af0ff, emissive: 0x2a8ab0, emissiveIntensity: 1 }), 32, false);
 
     // beams / lashes / bolts pools
     const bg = new THREE.PlaneGeometry(1, 1); bg.rotateX(-Math.PI / 2); bg.translate(0.5, 0, 0);
@@ -350,7 +360,7 @@ export class EntityRenderer {
       const kind = P.kind[i];
       const r = P.radius[i];
       const ab = P.abil[i];
-      const col = ab < this.abilColors.length ? this.abilColors[ab] : kind === PK.Bud ? this.c.setRGB(0.55, 1, 0.4) : this.c.setRGB(1, 0.65, 0.2);
+      const col = ab < this.abilColors.length ? this.abilColors[ab] : kind === PK.Bud ? this.c.setRGB(0.45, 0.95, 1.1) : this.c.setRGB(1, 0.8, 0.35);
       const ang = Math.atan2(P.vx[i], P.vy[i]);
       this.q.setFromAxisAngle(this.up, ang);
       const sp = Math.hypot(P.vx[i], P.vy[i]);
@@ -375,7 +385,8 @@ export class EntityRenderer {
       if (!inView(x, z)) continue;
       const r = H.radius[i] * (1 + Math.sin(time * 20 + i) * 0.1);
       const kind = H.kind[i];
-      if (kind === PK.Crystal) this.c.setRGB(0.5, 0.9, 1.2); else if (kind === PK.Seed) this.c.setRGB(0.7, 1, 0.3); else this.c.setRGB(0.6, 1, 0.2);
+      // enemy bullets own hot magenta: no pathogen class, no friendly effect and no tissue uses it
+      if (kind === PK.Crystal) this.c.setRGB(1.2, 0.5, 1.1); else if (kind === PK.Seed) this.c.setRGB(1.25, 0.3, 0.75); else this.c.setRGB(1.3, 0.22, 0.85);
       this.m4.compose(this.v.set(x, 0.5, z), this.q.identity(), this.s.set(r * 1.25, r * 1.25, r * 1.25));
       this.hostile.setMatrixAt(n, this.m4); this.hostile.setColorAt(n++, this.c);
     }

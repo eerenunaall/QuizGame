@@ -48,7 +48,7 @@ const S = (o: Partial<AbilityStats>): AbilityStats => ({
 
 export const ABILITIES: AbilityDef[] = [
   {
-    id: 'spit', kind: 'projectile', color: 0xffa62b, icon: 'drop', unlockedByDefault: true,
+    id: 'spit', kind: 'projectile', color: 0xffd25a, icon: 'drop', unlockedByDefault: true,
     name: { en: 'Antibody Shot', tr: 'Antikor Atışı' },
     desc: { en: 'Fires Y-shaped antibodies that tag and hit the nearest microbe.', tr: 'En yakın mikrobu işaretleyip vuran Y şeklinde antikorlar fırlatır.' },
     base: S({ damage: 11, cooldown: 0.95, amount: 1, speed: 15, duration: 1.1, range: 10 }),
@@ -56,7 +56,7 @@ export const ABILITIES: AbilityDef[] = [
     evolvesWith: 'velocity', evolvesInto: 'barrage',
   },
   {
-    id: 'lash', kind: 'lash', color: 0xff7aa8, icon: 'lash', unlockedByDefault: true,
+    id: 'lash', kind: 'lash', color: 0xe4f2ff, icon: 'lash', unlockedByDefault: true,
     name: { en: 'Crystal Sword', tr: 'Kristal Kılıç' },
     desc: { en: 'Slashes everything in front. Inspired by perforin, the protein killer cells use to punch holes in infected cells.', tr: 'Önündeki her şeyi keser. Öldürücü hücrelerin enfekte hücreleri delmek için kullandığı perforin proteininden esinlenir.' },
     base: S({ damage: 15, cooldown: 1.25, amount: 1, area: 1, knockback: 1.2, range: 3.4 }),
@@ -64,7 +64,7 @@ export const ABILITIES: AbilityDef[] = [
     evolvesWith: 'bulk', evolvesInto: 'scythe',
   },
   {
-    id: 'orbit', kind: 'orbit', color: 0xb6ff5a, icon: 'orbit', unlockedByDefault: true,
+    id: 'orbit', kind: 'orbit', color: 0x6ae4ff, icon: 'orbit', unlockedByDefault: true,
     name: { en: 'Complement Orbit', tr: 'Kompleman Yörüngesi' },
     desc: { en: 'Complement proteins circle you and pop whatever they touch.', tr: 'Kompleman proteinleri etrafında döner, değdiğini patlatır.' },
     base: S({ damage: 9, cooldown: 3.2, duration: 2.6, amount: 2, speed: 3.2, area: 1, range: 2.1, knockback: 0.8 }),
@@ -72,7 +72,7 @@ export const ABILITIES: AbilityDef[] = [
     evolvesWith: 'duration', evolvesInto: 'halo',
   },
   {
-    id: 'beam', kind: 'beam', color: 0xffe07a, icon: 'beam', unlockedByDefault: true,
+    id: 'beam', kind: 'beam', color: 0xffc850, icon: 'beam', unlockedByDefault: true,
     name: { en: 'Oxidative Burst', tr: 'Oksidatif Patlama' },
     desc: { en: 'A sweeping beam of reactive oxygen — the "bleach" neutrophils use on germs.', tr: 'Süpürücü bir reaktif oksijen ışını — nötrofillerin mikroplara kullandığı "çamaşır suyu".' },
     base: S({ damage: 5, cooldown: 2.6, duration: 1.1, tick: 0.12, area: 1, range: 9, speed: 1.6, knockback: 0.2 }),
@@ -80,7 +80,7 @@ export const ABILITIES: AbilityDef[] = [
     evolvesWith: 'reach', evolvesInto: 'sunlance',
   },
   {
-    id: 'trail', kind: 'trail', color: 0x9a6bff, icon: 'trail', unlockedByDefault: true,
+    id: 'trail', kind: 'trail', color: 0x4aaeff, icon: 'trail', unlockedByDefault: true,
     name: { en: 'NET Trail', tr: 'NET İzi' },
     desc: { en: 'Leaves sticky DNA nets (neutrophil traps) that slow and digest microbes.', tr: 'Mikropları yavaşlatıp sindiren yapışkan DNA ağları (nötrofil tuzakları) bırakır.' },
     base: S({ damage: 4, cooldown: 0.32, duration: 2.6, tick: 0.45, area: 1, knockback: 0 }),
@@ -88,7 +88,7 @@ export const ABILITIES: AbilityDef[] = [
     evolvesWith: 'swiftness', evolvesInto: 'tarcarpet',
   },
   {
-    id: 'homing', kind: 'homing', color: 0x5ad8ff, icon: 'homing', unlockedByDefault: true,
+    id: 'homing', kind: 'homing', color: 0x8ff3ff, icon: 'homing', unlockedByDefault: true,
     name: { en: 'Chemokine Seekers', tr: 'Kemokin İzciler' },
     desc: { en: 'Little helpers that follow chemical signals straight to the infection.', tr: 'Kimyasal sinyalleri izleyerek doğruca enfeksiyona giden minik yardımcılar.' },
     base: S({ damage: 8, cooldown: 1.5, amount: 2, speed: 8.5, duration: 2.6, range: 12, knockback: 0.4 }),
@@ -104,7 +104,7 @@ export const ABILITIES: AbilityDef[] = [
     evolvesWith: 'might', evolvesInto: 'fossilnova',
   },
   {
-    id: 'static', kind: 'chain', color: 0x8ff3ff, icon: 'static', unlockedByDefault: true,
+    id: 'static', kind: 'chain', color: 0xb8f8ff, icon: 'static', unlockedByDefault: true,
     name: { en: 'Lysozyme Coat', tr: 'Lizozim Zarı' },
     desc: { en: 'Your membrane carries lysozyme (also found in tears) that cracks bacterial walls nearby.', tr: 'Zarın lizozim taşır (gözyaşında da bulunur); yakındaki bakterilerin duvarını çatlatır.' },
     base: S({ damage: 12, cooldown: 1.45, amount: 3, range: 5.5, knockback: 0.2 }),
@@ -112,7 +112,7 @@ export const ABILITIES: AbilityDef[] = [
     evolvesWith: 'conductivity', evolvesInto: 'storm',
   },
   {
-    id: 'well', kind: 'well', color: 0xc07bff, icon: 'well', unlockedByDefault: false,
+    id: 'well', kind: 'well', color: 0xffd890, icon: 'well', unlockedByDefault: false,
     name: { en: 'Phagosome', tr: 'Fagozom' },
     desc: { en: 'Opens a digesting bubble that pulls microbes in — like a cell eating a germ.', tr: 'Mikropları içine çeken sindirim kesesi açar — tıpkı bir hücrenin mikrop yemesi gibi.' },
     base: S({ damage: 5, cooldown: 5.2, duration: 3, tick: 0.3, area: 1, range: 2.6, knockback: 0 }),
@@ -120,7 +120,7 @@ export const ABILITIES: AbilityDef[] = [
     evolvesWith: 'growth', evolvesInto: 'horizon',
   },
   {
-    id: 'mimic', kind: 'summon', color: 0xffd0a0, icon: 'mimic', unlockedByDefault: false,
+    id: 'mimic', kind: 'summon', color: 0xffffff, icon: 'mimic', unlockedByDefault: false,
     name: { en: 'Memory Cells', tr: 'Bellek Hücreleri' },
     desc: { en: 'Clones that remember the enemy and fight on their own. This is why vaccines work!', tr: 'Düşmanı hatırlayan ve kendi başına savaşan klonlar. Aşıların işe yaramasının sebebi bu!' },
     base: S({ damage: 6, cooldown: 7.5, duration: 7, amount: 1, speed: 13, range: 8 }),
@@ -128,7 +128,7 @@ export const ABILITIES: AbilityDef[] = [
     evolvesWith: 'haste', evolvesInto: 'broodmother',
   },
   {
-    id: 'pulse', kind: 'pulse', color: 0xff9a5a, icon: 'pulse', unlockedByDefault: true,
+    id: 'pulse', kind: 'pulse', color: 0x9ad0ff, icon: 'pulse', unlockedByDefault: true,
     name: { en: 'Cytokine Wave', tr: 'Sitokin Dalgası' },
     desc: { en: 'Sends an alarm signal through the crowd that knocks microbes back.', tr: 'Kalabalığa mikropları geri iten bir alarm sinyali yollar.' },
     base: S({ damage: 12, cooldown: 2.8, area: 1, range: 3.6, knockback: 3.2 }),
@@ -136,7 +136,7 @@ export const ABILITIES: AbilityDef[] = [
     evolvesWith: 'membrane', evolvesInto: 'heartquake',
   },
   {
-    id: 'volatile', kind: 'volatile', color: 0xff5a3c, icon: 'bomb', unlockedByDefault: false,
+    id: 'volatile', kind: 'volatile', color: 0xffe8a0, icon: 'bomb', unlockedByDefault: false,
     name: { en: 'Histamine Drips', tr: 'Histamin Damlaları' },
     desc: { en: 'Drops popping inflammation bubbles. Split fragments burst on return.', tr: 'Patlayan iltihap kabarcıkları bırakır. Bölünen parçalar dönüşte patlar.' },
     base: S({ damage: 22, cooldown: 2.1, amount: 1, area: 1, range: 2.1, duration: 1, knockback: 1.6 }),
@@ -146,21 +146,21 @@ export const ABILITIES: AbilityDef[] = [
 
   // ---------------- evolutions ----------------
   {
-    id: 'barrage', kind: 'projectile', evolved: true, color: 0xffb840, icon: 'drop', unlockedByDefault: true,
+    id: 'barrage', kind: 'projectile', evolved: true, color: 0xffc040, icon: 'drop', unlockedByDefault: true,
     name: { en: 'Antibody Storm', tr: 'Antikor Fırtınası' },
     desc: { en: 'Endless ricocheting antibodies that shatter into fragments.', tr: 'Sekip parçalara ayrılan bitmeyen antikorlar.' },
     base: S({ damage: 26, cooldown: 0.34, amount: 3, speed: 19, pierce: 2, bounce: 2, duration: 1.3, range: 12 }),
     levels: [], flags: ['shards'],
   },
   {
-    id: 'scythe', kind: 'lash', evolved: true, color: 0xff5f93, icon: 'lash', unlockedByDefault: true,
+    id: 'scythe', kind: 'lash', evolved: true, color: 0xf0f8ff, icon: 'lash', unlockedByDefault: true,
     name: { en: 'Killer-T Blade', tr: 'Katil-T Kılıcı' },
     desc: { en: 'A full spinning slash that drains what it cuts.', tr: 'Kestiğini emen tam tur bir kılıç savuruşu.' },
     base: S({ damage: 38, cooldown: 0.9, amount: 1, area: 1.6, knockback: 1.8, range: 4.4 }),
     levels: [], flags: ['spin', 'slow', 'drain'],
   },
   {
-    id: 'halo', kind: 'orbit', evolved: true, color: 0xd8ff6a, icon: 'orbit', unlockedByDefault: true,
+    id: 'halo', kind: 'orbit', evolved: true, color: 0x8af0ff, icon: 'orbit', unlockedByDefault: true,
     name: { en: 'Membrane Attack Halo', tr: 'Zar Saldırı Halesi' },
     desc: { en: 'A permanent crown of complement that never stops.', tr: 'Hiç durmayan kalıcı bir kompleman tacı.' },
     base: S({ damage: 22, cooldown: 0, duration: 9999, amount: 6, speed: 4.2, area: 1.4, range: 2.8, knockback: 1.2 }),
@@ -174,7 +174,7 @@ export const ABILITIES: AbilityDef[] = [
     levels: [], flags: ['burn'],
   },
   {
-    id: 'tarcarpet', kind: 'trail', evolved: true, color: 0x7a4dff, icon: 'trail', unlockedByDefault: true,
+    id: 'tarcarpet', kind: 'trail', evolved: true, color: 0x3a9aff, icon: 'trail', unlockedByDefault: true,
     name: { en: 'NET Carpet', tr: 'NET Halısı' },
     desc: { en: 'Wide DNA nets that root microbes in place.', tr: 'Mikropları yerinde çivileyen geniş DNA ağları.' },
     base: S({ damage: 12, cooldown: 0.22, duration: 4.2, tick: 0.35, area: 2.2, knockback: 0 }),
@@ -195,35 +195,35 @@ export const ABILITIES: AbilityDef[] = [
     levels: [], flags: ['shatter'],
   },
   {
-    id: 'storm', kind: 'chain', evolved: true, color: 0xb0f8ff, icon: 'static', unlockedByDefault: true,
+    id: 'storm', kind: 'chain', evolved: true, color: 0xd0fcff, icon: 'static', unlockedByDefault: true,
     name: { en: 'Lysozyme Storm', tr: 'Lizozim Fırtınası' },
     desc: { en: 'Constant arcs; fragments become conductors.', tr: 'Sürekli arklar; parçaların iletkene döner.' },
     base: S({ damage: 22, cooldown: 0.55, amount: 8, range: 7.5 }),
     levels: [], flags: ['rods'],
   },
   {
-    id: 'horizon', kind: 'well', evolved: true, color: 0xa25bff, icon: 'well', unlockedByDefault: true,
+    id: 'horizon', kind: 'well', evolved: true, color: 0xffe0a0, icon: 'well', unlockedByDefault: true,
     name: { en: 'Giant Phagosome', tr: 'Dev Fagozom' },
     desc: { en: 'Digested microbes become your mass. Ends in a burst.', tr: 'Sindirilen mikroplar kütlen olur. Bir patlamayla biter.' },
     base: S({ damage: 12, cooldown: 3.6, duration: 3.6, tick: 0.22, area: 1.6, range: 3.6, amount: 2 }),
     levels: [], flags: ['feed', 'burst'],
   },
   {
-    id: 'broodmother', kind: 'summon', evolved: true, color: 0xffe0b8, icon: 'mimic', unlockedByDefault: true,
+    id: 'broodmother', kind: 'summon', evolved: true, color: 0xfff4e0, icon: 'mimic', unlockedByDefault: true,
     name: { en: 'Germinal Center', tr: 'Germinal Merkez' },
     desc: { en: 'Permanent memory cells that hunt and fire volleys.', tr: 'Avlayıp yaylım ateşi açan kalıcı bellek hücreleri.' },
     base: S({ damage: 12, cooldown: 2.5, duration: 9999, amount: 4, speed: 15, range: 10 }),
     levels: [], flags: ['permanent', 'volley'],
   },
   {
-    id: 'heartquake', kind: 'pulse', evolved: true, color: 0xff7a3a, icon: 'pulse', unlockedByDefault: true,
+    id: 'heartquake', kind: 'pulse', evolved: true, color: 0xa8d8ff, icon: 'pulse', unlockedByDefault: true,
     name: { en: 'Cytokine Storm', tr: 'Sitokin Fırtınası' },
     desc: { en: 'A double alarm wave that stuns. (In real life a cytokine storm is dangerous — balance matters!)', tr: 'Sersemleten çift alarm dalgası. (Gerçekte sitokin fırtınası tehlikelidir — denge önemli!)' },
     base: S({ damage: 34, cooldown: 2.0, range: 5.2, knockback: 4.2 }),
     levels: [], flags: ['double', 'stun', 'massScale'],
   },
   {
-    id: 'chaindet', kind: 'volatile', evolved: true, color: 0xff3a2a, icon: 'bomb', unlockedByDefault: true,
+    id: 'chaindet', kind: 'volatile', evolved: true, color: 0xfff0b0, icon: 'bomb', unlockedByDefault: true,
     name: { en: 'Histamine Cascade', tr: 'Histamin Zinciri' },
     desc: { en: 'Each burst seeds smaller bursts. Fragments become bombs.', tr: 'Her patlama küçük patlamalar eker. Parçalar bombaya döner.' },
     base: S({ damage: 48, cooldown: 1.5, amount: 3, area: 1.3, range: 2.8, knockback: 2 }),

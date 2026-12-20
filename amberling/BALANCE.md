@@ -1,6 +1,6 @@
 # BALANCE
 
-All numbers live in `src/data/balance.ts`, `src/data/abilities.ts`, `src/data/mutations.ts` and `src/data/enemies.ts`. They are versioned with `BALANCE_VERSION`. The current version is **b10**.
+All numbers live in `src/data/balance.ts`, `src/data/abilities.ts`, `src/data/mutations.ts` and `src/data/enemies.ts`. They are versioned with `BALANCE_VERSION`. The current version is **b12**.
 
 ## Method
 `npm run balance -- 12 all pip "<label>"` runs **12 seeds × 7 bot profiles** headlessly through the real simulation. Each run lasts until the bot dies or wins, capped at 1000 s of game time.
@@ -33,6 +33,31 @@ Bots are a proxy, not players. They cannot read the screen the way a human does,
 | XP needed for level k | `round(5 + 6k + 0.36k²)` |
 | Enemy HP multiplier at time t (s) | `1 + t/360 + (t/700)²` |
 | Bosses | 4:30 Gardener, 9:00 Devourer, 13:30 First Drop. Each always drops a chest. |
+
+## b12 — medicines (36 seeds × each profile)
+Changes since b10/b11:
+- **4 medicines**, each with its own category: they never take one of the six passive slots.
+  - **Penicillin:** +15% crit chance vs bacteria per level.
+  - **Oseltamivir:** +15% crit chance vs viruses.
+  - **Fluconazole:** +15% crit chance vs fungi.
+  - **Albendazole:** +15% crit chance vs parasites.
+  - Each has max level 4. Crit chance is capped at 95%.
+- The other passives were renamed (Interferon, Vitamin C, Iron, …). Their numbers are unchanged.
+- The props were relaid: plaques, fungi and alveoli now replace the old rocks and mushrooms.
+
+| profile | win% | median survival | median level |
+|---|---|---|---|
+| beginner | 0% | 3:39 | 15 |
+| kiter | 0% | 4:10 | 17 |
+| collector | 0% | 3:39 | 15 |
+| expert | **42%** ✔ (target 40–60%) | 7:46 | 22 |
+| optimizer | 28% | 6:01 | 21 |
+
+Variance warning: medicines change the card pool, and so the RNG stream. Twelve seeds gave the expert anywhere from 17% to 58% across otherwise-equal builds. Judge balance changes on 36 or more seeds.
+
+What was tried on the way:
+- At +8% per level, with medicines taking a passive slot, the expert dropped to 33%. The medicines were weak picks that displaced Interferon or an evolution passive.
+- Giving medicines their own slot and +15% per level brought the expert back to 42%; without medicines it is 47%.
 
 ## Open balance issues
 - **Beginners die before the first boss.** Top causes: spitter projectiles, ram charges, mold webs. The beginner bot ignores telegraphs, so humans will probably do better. This needs human playtesting before more nerfs.

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ENEMIES } from '../data/enemies.ts';
+import { ENEMIES, KIND_COLOR } from '../data/enemies.ts';
 import type { World } from '../sim/world.ts';
 import { Rng } from '../core/rng.ts';
 
@@ -334,10 +334,11 @@ export class CreatureRenderer {
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
           attribute float aPart; attribute float aSide; attribute vec4 aFx; // flash, phase, moveSpeed, elite
+          attribute vec3 aRim; // pathogen-class colour
           uniform float uTime;
-          varying float vFlash; varying float vElite; varying float vPart;`)
+          varying float vFlash; varying float vElite; varying float vPart; varying vec3 vRim;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
-          vFlash = aFx.x; vElite = aFx.w; vPart = aPart;
+          vFlash = aFx.x; vElite = aFx.w; vPart = aPart; vRim = aRim;
           float ph = aFx.y + uTime * (6.0 + aFx.z * 3.0);
           float mv = clamp(aFx.z, 0.0, 1.5);
           if (aPart > 0.5 && aPart < 1.5) { // legs: alternating scuttle
@@ -361,23 +362,32 @@ export class CreatureRenderer {
           // hit reaction: swell
           transformed *= 1.0 + aFx.x * 0.18;`);
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime; varying float vFlash; varying float vElite; varying float vPart;')
+        .replace('#include <common>', '#include <common>\nuniform float uTime; varying float vFlash; varying float vElite; varying float vPart; varying vec3 vRim;')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           totalEmissiveRadiance += vec3(1.0, 0.95, 0.9) * vFlash * 1.4;
           totalEmissiveRadiance += diffuseColor.rgb * step(2.5, vPart) * step(vPart, 3.5) * 0.35; // eyes catch light
           totalEmissiveRadiance += vec3(1.0, 0.15, 0.1) * vElite * (0.25 + 0.15 * sin(uTime * 6.0));
-          // cool moonlight rim: silhouettes separate from the ground even in a 300-critter crowd
+          // READABILITY: living things own an ink outline + a class-coloured rim glow (virus green, bacteria violet,
+          // fungus yellow, parasite orange). The environment never gets either, so a microbe pops off any floor.
           {
             float ndv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
             float notEye = 1.0 - step(2.5, vPart) * step(vPart, 3.5);
-            // gummy microbe skin: light scatters through the membrane, brightest at grazing angles
-            totalEmissiveRadiance += diffuseColor.rgb * (0.16 + pow(1.0 - ndv, 2.0) * 0.7) * notEye;
-            totalEmissiveRadiance += vec3(0.32, 0.42, 0.62) * pow(1.0 - ndv, 3.0) * 0.35 * notEye;
+            float ink = (1.0 - smoothstep(0.1, 0.24, ndv)) * notEye;
+            float band = smoothstep(0.1, 0.24, ndv) * (1.0 - smoothstep(0.24, 0.6, ndv)) * notEye;
+            // gummy microbe skin: light scatters through the membrane
+            totalEmissiveRadiance += diffuseColor.rgb * (0.14 + pow(1.0 - ndv, 2.0) * 0.35) * notEye;
+            totalEmissiveRadiance += vRim * band * (0.55 + 0.15 * sin(uTime * 5.0 + vFlash));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02, 0.01, 0.03), ink * 0.92);
+            totalEmissiveRadiance *= 1.0 - ink * 0.9;
           }`);
     };
     mat.customProgramCacheKey = () => 'creature';
     for (const def of ENEMIES) {
       const geo = build(def.shape, def.color, def.accent);
+      const rim = new THREE.Color(KIND_COLOR[def.kind]);
+      const nv = geo.attributes.position.count, ra = new Float32Array(nv * 3);
+      for (let i = 0; i < nv; i++) { ra[i * 3] = rim.r; ra[i * 3 + 1] = rim.g; ra[i * 3 + 2] = rim.b; }
+      geo.setAttribute('aRim', new THREE.BufferAttribute(ra, 3));
       const im = new THREE.InstancedMesh(geo, mat, cap);
       im.count = 0;
       im.castShadow = false;

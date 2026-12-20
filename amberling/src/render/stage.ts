@@ -4,6 +4,27 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { installToonLighting } from './toon.ts';
+installToonLighting();
+
+/**
+ * Ground-truth AO, but blind to things that should not occlude: lines/points (base class), anything transparent,
+ * and objects flagged userData.noAO (the ray-marched hero's proxy box, glow sprites).
+ */
+class GameAO extends GTAOPass {
+  _overrideVisibility() {
+    // @ts-expect-error private in the base class typings
+    super._overrideVisibility();
+    // @ts-expect-error private in the base class typings
+    const cache = this._visibilityCache as THREE.Object3D[];
+    this.scene.traverse((o) => {
+      if (!o.visible) return;
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (o.userData.noAO || (m && !Array.isArray(m) && (m.transparent || (m as THREE.MeshPhysicalMaterial).transmission > 0))) { o.visible = false; cache.push(o); }
+    });
+  }
+}
 
 export type QualityName = 'ultra' | 'high' | 'medium' | 'low' | 'battery';
 
@@ -21,11 +42,13 @@ export interface Quality {
   particles: number;
   transmission: boolean;
   maxFps: number;
+  /** screen-space ground-truth ambient occlusion (desktop tiers) */
+  ao?: boolean;
 }
 
 export const QUALITY: Record<QualityName, Quality> = {
-  ultra: { name: 'ultra', pixelRatio: 2, shadows: true, shadowSize: 2048, bloom: true, post: true, propRadius: 2, motes: 160, lanternLights: 4, variants: 5, particles: 6000, transmission: true, maxFps: 240 },
-  high: { name: 'high', pixelRatio: 1.5, shadows: true, shadowSize: 2048, bloom: true, post: true, propRadius: 2, motes: 120, lanternLights: 4, variants: 4, particles: 4000, transmission: true, maxFps: 240 },
+  ultra: { name: 'ultra', ao: true, pixelRatio: 2, shadows: true, shadowSize: 2048, bloom: true, post: true, propRadius: 2, motes: 160, lanternLights: 4, variants: 5, particles: 6000, transmission: true, maxFps: 240 },
+  high: { name: 'high', ao: true, pixelRatio: 1.5, shadows: true, shadowSize: 2048, bloom: true, post: true, propRadius: 2, motes: 120, lanternLights: 4, variants: 4, particles: 4000, transmission: true, maxFps: 240 },
   medium: { name: 'medium', pixelRatio: 1.25, shadows: true, shadowSize: 1024, bloom: true, post: true, propRadius: 1, motes: 80, lanternLights: 2, variants: 3, particles: 2500, transmission: true, maxFps: 120 },
   low: { name: 'low', pixelRatio: 1, shadows: false, shadowSize: 512, bloom: false, post: true, propRadius: 1, motes: 80, lanternLights: 1, variants: 2, particles: 1200, transmission: false, maxFps: 60 },
   battery: { name: 'battery', pixelRatio: 0.75, shadows: false, shadowSize: 512, bloom: false, post: false, propRadius: 1, motes: 40, lanternLights: 0, variants: 2, particles: 600, transmission: false, maxFps: 30 },
@@ -42,11 +65,12 @@ const GradeShader = {
     uGrain: { value: 0.035 },
     uSat: { value: 1.08 },
     uDesat: { value: 0 },
-    uLift: { value: new THREE.Color(0.012, 0.018, 0.03) },
+    uLift: { value: new THREE.Color(0.004, 0.006, 0.012) },
+    uContrast: { value: 1.12 },
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float uTime, uVignette, uAberration, uHurt, uFlash, uGrain, uSat, uDesat; uniform vec3 uLift;
+    uniform sampler2D tDiffuse; uniform float uTime, uVignette, uAberration, uHurt, uFlash, uGrain, uSat, uDesat, uContrast; uniform vec3 uLift;
     varying vec2 vUv;
     float rnd(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + uTime * 7.13) * 43758.5453); }
     void main(){
@@ -58,6 +82,9 @@ const GradeShader = {
       col.g = texture2D(tDiffuse, vUv).g;
       col.b = texture2D(tDiffuse, vUv - c * ab).b;
       // split-tone: cool shadows, warm highlights (amber pops against teal night)
+      // contrast around mid-grey in log-ish space: deeper shadows without clipping highlights
+      col = max(col, 0.0);
+      col = pow(col / 0.18, vec3(uContrast)) * 0.18 / (1.0 + max(vec3(0.0), col - 1.0) * (uContrast - 1.0));
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col += uLift * (1.0 - smoothstep(0.0, 0.25, l));
       col = mix(col, col * vec3(1.06, 1.0, 0.92), smoothstep(0.3, 1.2, l));
@@ -125,7 +152,7 @@ export class Stage {
     this.renderer.shadowMap.enabled = q.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.25;
+    this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.camera = new THREE.PerspectiveCamera(36, 1, 0.5, 140);
     this.buildPost();
@@ -140,6 +167,13 @@ export class Stage {
     const rt = new THREE.WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), { type: THREE.HalfFloatType, samples: q.name === 'low' ? 2 : 4 });
     const composer = new EffectComposer(this.renderer, rt);
     composer.addPass(new RenderPass(this.scene, this.camera));
+    if (q.ao) {
+      const ao = new GameAO(this.scene, this.camera, Math.max(1, size.x), Math.max(1, size.y));
+      ao.updateGtaoMaterial({ radius: 1.1, distanceExponent: 1.4, thickness: 2.0, scale: 1.25, samples: 12, distanceFallOff: 1 });
+      ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+      ao.blendIntensity = 1;
+      composer.addPass(ao);
+    }
     if (q.bloom) {
       this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.5, 0.6, 0.9);
       composer.addPass(this.bloom);

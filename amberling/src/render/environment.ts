@@ -22,7 +22,9 @@ export class Environment {
   readonly hemi: THREE.HemisphereLight;
   readonly envMap: THREE.Texture;
   private ground: THREE.Mesh;
-  private groundUniforms = { uGlowPulse: { value: 1 }, uTime: { value: 0 }, uPuddles: { value: 0.3 } };
+  private groundUniforms = { uGlowPulse: { value: 1 }, uTime: { value: 0 }, uPuddles: { value: 0.3 }, uBeat: { value: 0 }, uCaustic: { value: 0.6 } };
+  /** heartbeat envelope (lub-dub, ~72 bpm): 0 at rest, ~1 on each beat */
+  beat = 0;
   /** shared with GelField: the living gel layer on the floor */
   readonly gel = makeGelUniforms();
   private meshes = new Map<string, THREE.InstancedMesh[]>();
@@ -51,13 +53,13 @@ export class Environment {
     // --- image-based lighting from a procedural night sky ---
     this.envMap = buildEnvMap(renderer, biome);
     scene.environment = this.envMap;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.32;
 
     // --- light rig ---
-    this.hemi = new THREE.HemisphereLight(biome.ambient, biome.hemiGround, 1.35);
+    this.hemi = new THREE.HemisphereLight(biome.ambient, biome.hemiGround, 0.7);
     this.group.add(this.hemi);
-    this.moon = new THREE.DirectionalLight(biome.moon, biome.moonIntensity * 1.6);
-    this.moon.position.set(-9, 18, -6);
+    this.moon = new THREE.DirectionalLight(biome.moon, biome.moonIntensity * 1.45);
+    this.moon.position.set(-10, 16, 5);
     this.moon.castShadow = q.shadows;
     this.moon.shadow.mapSize.set(q.shadowSize, q.shadowSize);
     const sc = this.moon.shadow.camera as THREE.OrthographicCamera;
@@ -66,8 +68,9 @@ export class Environment {
     this.moon.shadow.normalBias = 0.03;
     this.moon.shadow.radius = 3;
     this.group.add(this.moon, this.moon.target);
-    const rim = new THREE.DirectionalLight(biome.accentLight, 0.55);
-    rim.position.set(8, 6, 10);
+    // back rim: silhouettes every prop and critter against the floor from the high game camera
+    const rim = new THREE.DirectionalLight(biome.accentLight, 0.75);
+    rim.position.set(7, 6, -12);
     this.group.add(rim);
 
     for (let i = 0; i < q.lanternLights; i++) {
@@ -89,6 +92,7 @@ export class Environment {
     const mossCol = new THREE.Color(biome.moss);
     const crackCol = new THREE.Color(biome.crack);
     this.groundUniforms.uPuddles.value = biome.puddles;
+    this.groundUniforms.uCaustic.value = biome.cells ? 1.0 : 0.6;
     gm.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.groundUniforms, this.gel, { uMoss: { value: mossCol }, uCrack: { value: crackCol } });
       sh.vertexShader = sh.vertexShader
@@ -100,7 +104,19 @@ export class Environment {
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
           varying vec3 vGW;
-          uniform vec3 uMoss; uniform vec3 uCrack; uniform float uTime; uniform float uGlowPulse; uniform float uPuddles;
+          uniform vec3 uMoss; uniform vec3 uCrack; uniform float uTime; uniform float uGlowPulse; uniform float uPuddles; uniform float uBeat; uniform float uCaustic;
+          // light refracted by the moving plasma above: classic iterated-wave caustic network (tileable, 4 taps)
+          float causticN(vec2 uv, float t) {
+            vec2 p = mod(uv * 6.28318, 6.28318) - 250.0;
+            vec2 i = p; float c = 1.0; const float inten = 0.005;
+            for (int n = 0; n < 4; n++) {
+              float tt = t * (1.0 - (3.5 / float(n + 1)));
+              i = p + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
+              c += 1.0 / length(vec2(p.x / (sin(i.x + tt) / inten), p.y / (cos(i.y + tt) / inten)));
+            }
+            c /= 4.0; c = 1.17 - pow(c, 1.4);
+            return clamp(pow(abs(c), 8.0), 0.0, 2.0);
+          }
           float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
             return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
@@ -126,7 +142,7 @@ export class Environment {
           float leaf = fb(cw) * 0.65 + fb(cw * 2.3 + vec2(uTime * 0.05, 0.0)) * 0.35;
           float dapple = smoothstep(0.46, 0.6, leaf);
           diffuseColor.rgb *= mix(0.78, 1.14, dapple);
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.25, gPuddle);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.6, gPuddle);
           // ---- living gel: refraction of the floor through it, thickness-tinted (Beer–Lambert), slow internal swirl
           gelSample(vGW.xz);
           if (gGel > 0.0) {
@@ -140,7 +156,7 @@ export class Environment {
             gPuddle *= 1.0 - gGel;
           }`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-          roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.45, gMoss); // mucus film: glossier
+          roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.75, gMoss); // mucus film: glossier
           roughnessFactor = mix(roughnessFactor, 0.04, gPuddle);
           roughnessFactor = mix(roughnessFactor, 0.03, gGel);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -155,11 +171,20 @@ export class Environment {
           float glowZone = smoothstep(0.55, 0.75, fb(vGW.xz * 0.08 + 91.0));
           float breathe = 0.6 + 0.4 * sin(uTime * 0.9 + vGW.x * 0.2 - vGW.z * 0.15);
           totalEmissiveRadiance *= glowZone * breathe * uGlowPulse * (1.0 - gMoss * 0.8);
+          // capillaries swell with every heartbeat
+          totalEmissiveRadiance *= 0.55 + uBeat * 0.9;
+          {
+            // caustics drift with the flow; brighter on each beat (pulsatile flow), dimmed under gel and puddles
+            vec2 cuv = vGW.xz * 0.055 + vec2(uTime * 0.012, -uTime * 0.006);
+            float ca = causticN(cuv, uTime * 0.35 + 23.0);
+            ca = ca * 0.7 + causticN(cuv * 1.7 + 3.1, uTime * 0.27) * 0.3;
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(1.6, 1.25, 1.15) * ca * uCaustic * (0.55 + 0.35 * uBeat) * (1.0 - gGel * 0.8) * (1.0 - gPuddle);
+          }
           totalEmissiveRadiance *= 1.0 - gGel * 0.7;
           {
             // living tissue scatters light: warm glow pooling in the cells, strongest at grazing angles
             float tNdv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
-            totalEmissiveRadiance += diffuseColor.rgb * (0.05 + pow(1.0 - tNdv, 2.0) * 0.18) * (1.0 - gGel);
+            totalEmissiveRadiance += diffuseColor.rgb * (0.03 + pow(1.0 - tNdv, 2.0) * 0.1) * (1.0 - gGel);
           }
           if (gGel > 0.0) {
             float gNdv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
@@ -249,7 +274,8 @@ export class Environment {
     for (let i = 16; i >= 0; i--) pts.push(new THREE.Vector2(pts[i].x, -pts[i].y));
     const geo = new THREE.LatheGeometry(pts, 24);
     geo.computeVertexNormals();
-    const mat = new THREE.MeshPhysicalMaterial({ color: 0xc8202a, roughness: 0.35, sheen: 0.6, sheenColor: new THREE.Color(0xff9a9a), sheenRoughness: 0.5, clearcoat: 0.4, emissive: 0x3a0406 });
+    // background actors: darker and above the action (the tilt-shift softens them) so they never read as enemies
+    const mat = new THREE.MeshPhysicalMaterial({ color: 0x8a1018, roughness: 0.4, sheen: 0.5, sheenColor: new THREE.Color(0xd86a6a), sheenRoughness: 0.5, clearcoat: 0.3, emissive: 0x140203 });
     this.cells = new THREE.InstancedMesh(geo, mat, n);
     this.cells.frustumCulled = false;
     this.cells.castShadow = false;
@@ -257,7 +283,7 @@ export class Environment {
     let seed = 7;
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     for (let i = 0; i < n; i++) {
-      d.set([(rnd() - 0.5) * 44, 1.2 + rnd() * 5.5, (rnd() - 0.5) * 36, rnd() * 6, rnd() * 6, rnd() * 6, 0.5 + rnd() * 0.9, 0.55 + rnd() * 0.6], i * 8);
+      d.set([(rnd() - 0.5) * 44, 3.4 + rnd() * 5, (rnd() - 0.5) * 36, rnd() * 6, rnd() * 6, rnd() * 6, 0.5 + rnd() * 0.9, 0.55 + rnd() * 0.6], i * 8);
     }
     this.cellData = d;
     this.group.add(this.cells);
@@ -268,7 +294,8 @@ export class Environment {
       const d = this.cellData, n = this.cells.count;
       for (let i = 0; i < n; i++) {
         const o = i * 8;
-        d[o] += dt * d[o + 6] * 0.9; d[o + 2] -= dt * d[o + 6] * 0.35; // the current flows across the arena
+        const surge = 0.55 + this.beat * 0.9; // pulsatile flow: the cells surge on every beat
+        d[o] += dt * d[o + 6] * 0.9 * surge; d[o + 2] -= dt * d[o + 6] * 0.35 * surge; // the current flows across the arena
         let x = d[o] - focus.x, z = d[o + 2] - focus.z;
         x = ((x + 22) % 44 + 44) % 44 - 22; z = ((z + 18) % 36 + 36) % 36 - 18;
         d[o] = x + focus.x; d[o + 2] = z + focus.z;
@@ -285,11 +312,16 @@ export class Environment {
       this.cells.instanceMatrix.needsUpdate = true;
     }
     propUniforms.uTime.value = time;
+    propUniforms.uHeart.value = 1;
     this.groundUniforms.uTime.value = time;
+    // heartbeat: lub (strong) then dub (softer) 0.18 s later, ~72 bpm
+    const ph = (time * 1.2) % 1;
+    this.beat = Math.exp(-ph * 11) + (ph > 0.18 ? 0.55 * Math.exp(-(ph - 0.18) * 13) : 0);
+    this.groundUniforms.uBeat.value = this.beat;
     // ground follows the camera focus in whole texture tiles so it never swims
     this.ground.position.set(Math.round(focus.x / 8) * 8, 0, Math.round(focus.z / 8) * 8);
     // moon + shadow frustum follows the action
-    this.moon.position.set(focus.x - 9, 18, focus.z - 6);
+    this.moon.position.set(focus.x - 10, 16, focus.z + 5);
     this.moon.target.position.set(focus.x, 0, focus.z);
     const sc = this.moon.shadow.camera;
     sc.updateProjectionMatrix();

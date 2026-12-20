@@ -31,6 +31,7 @@ const P: Record<string, string> = {
   hourglass: '<path d="M14 8 L34 8 L26 24 L34 40 L14 40 L22 24Z"/>',
   magnet: '<path d="M12 10 L12 26 A12 12 0 0 0 36 26 L36 10 L28 10 L28 26 A4 4 0 0 1 20 26 L20 10Z"/>',
   mouth: '<path d="M8 22 Q24 40 40 22 Q24 28 8 22Z"/><path d="M14 24 L16 29 L18 25 M22 26 L24 31 L26 26 M30 25 L32 29 L34 24" fill="#fff" stroke="none"/>',
+  pill: '<g transform="rotate(-40 24 24)"><rect x="8" y="16" width="32" height="16" rx="8"/><rect x="24" y="16" width="16" height="16" rx="8" fill="#fff" opacity=".85"/><rect x="24" y="16" width="8" height="16" fill="#fff" opacity=".85"/></g>',
   plus: '<path d="M20 8 H28 V20 H40 V28 H28 V40 H20 V28 H8 V20 H20Z"/>',
   recall: '<circle cx="24" cy="24" r="6"/><path d="M8 8 L18 18 M40 8 L30 18 M8 40 L18 30 M40 40 L30 30" stroke-width="4" stroke-linecap="round"/>',
   ring: '<circle cx="24" cy="24" r="14" fill="none" stroke-width="6"/>',

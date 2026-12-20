@@ -72,13 +72,16 @@ function smoothNormals(geo: THREE.BufferGeometry) {
 const C = (hex: number) => new THREE.Color(hex);
 const mix = (a: THREE.Color, b: THREE.Color, t: number) => a.clone().lerp(b, Math.max(0, Math.min(1, t)));
 
-export interface PropPalette { stoneA: THREE.Color; stoneB: THREE.Color; moss: THREE.Color; crack: THREE.Color; bone: THREE.Color; wood: THREE.Color; cap: THREE.Color; capGlow: THREE.Color }
+export interface PropPalette { stoneA: THREE.Color; stoneB: THREE.Color; moss: THREE.Color; crack: THREE.Color; bone: THREE.Color; wood: THREE.Color; cap: THREE.Color; capGlow: THREE.Color; plaque?: boolean; organ?: string }
 
 export function paletteFor(b: BiomeDef): PropPalette {
   return {
     stoneA: C(b.stoneA).multiplyScalar(1.5), stoneB: C(b.stoneB).multiplyScalar(1.3), moss: C(b.moss).multiplyScalar(1.3), crack: C(b.crack),
     bone: C(0xd8cbb0), wood: b.id === 'kidney' ? C(0xc8806a) : b.id === 'stomach' ? C(0x7a3a28) : b.cells ? C(0x5a0e18) : C(0x3a2a20), cap: b.id === 'caldera' ? C(0x8a2a1a) : b.id === 'glasshollow' ? C(0x4a3aa0) : C(0x9a3a50),
     capGlow: b.id === 'caldera' ? C(0xffa040) : b.id === 'glasshollow' ? C(0xc0a0ff) : C(0xffb0c0),
+    // in a blood vessel the "rocks" are fatty plaques stuck to the wall (atherosclerosis)
+    plaque: !!b.cells,
+    organ: b.id,
   };
 }
 
@@ -94,7 +97,35 @@ function stoneColor(pal: PropPalette, seed: number, mossUp = 0.55): ColorFn {
   };
 }
 
+/** Fatty plaque on the vessel wall: a low cream-yellow mound made of bulging fat globules, its rim fused into
+ * the pink wall tissue. */
+function plaqueVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const g = new THREE.IcosahedronGeometry(1, 4);
+  const sx = r.range(0.7, 1.2), sz = r.range(0.6, 1.0), sy = r.range(0.25, 0.4);
+  const glob = (x: number, y: number, z: number) => {
+    // smooth globule bumps: product of sines at an irrational rotation (no grid look)
+    const a = Math.sin(x * 7.1 + seed) * Math.sin(z * 6.3 - y * 3.1 + seed * 0.7) * Math.sin(y * 7.7 + x * 2.3);
+    return Math.max(0, a) ** 0.6;
+  };
+  displace(g, (p) => {
+    const n = fbm(p.x * 1.4 + seed, p.z * 1.4 + p.y, 3, seed);
+    p.multiplyScalar(0.85 + n * 0.25 + glob(p.x, p.y, p.z) * 0.07);
+    p.x *= sx; p.z *= sz; p.y *= sy;
+    if (p.y < 0) p.y *= 0.1;
+    p.y += 0.04;
+  });
+  const fat = C(0xe8d4a8), deep = C(0xb07848), wall = pal.stoneA.clone().multiplyScalar(1.2);
+  return paint(g, (p) => {
+    const v = glob(p.x / sx, p.y / sy, p.z / sz);
+    let c = mix(deep, fat, 0.35 + v * 0.9);
+    c = mix(wall, c, Math.min(1, Math.max(0, p.y * 6 - 0.1)));
+    return c;
+  }, () => 0);
+}
+
 export function rockVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  if (pal.plaque) return plaqueVariant(pal, seed);
   const r = new Rng(seed);
   const g = new THREE.IcosahedronGeometry(1, 3);
   const sx = r.range(0.8, 1.4), sy = r.range(0.55, 1.0), sz = r.range(0.8, 1.3);
@@ -191,33 +222,89 @@ export function archVariant(pal: PropPalette, seed: number): THREE.BufferGeometr
   return merge(parts);
 }
 
+/**
+ * Body fungi (replaces forest mushrooms). Two real microscopic forms, stylised:
+ *  - Aspergillus conidiophore: a stalk ending in a round vesicle that radiates chains of bead-like spores
+ *    (conidia) — the "dandelion" you see under the microscope; lives in lungs (aspergillosis).
+ *  - Candida pseudohyphae: chains of oval yeast cells budding off one another, branching at the joints.
+ * Set dressing stays pale and desaturated (pearl / ivory / grey-teal) so it never competes with the
+ * colour-coded enemy fungi.
+ */
 export function mushroomVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  void pal;
   const r = new Rng(seed);
-  const h = r.range(0.5, 1.4);
-  const capR = r.range(0.35, 0.75);
-  const bend = r.range(-0.25, 0.25);
+  const g = seed % 2 === 0 ? aspergillus(r, seed) : candidaHyphae(r, seed);
+  return g.scale(1.7, 1.7, 1.7);
+}
+
+function aspergillus(r: Rng, seed: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const h = r.range(0.7, 1.5), bend = r.range(-0.22, 0.22), ves = r.range(0.17, 0.27);
   const stemPts: THREE.Vector2[] = [];
-  for (let i = 0; i <= 8; i++) { const t = i / 8; stemPts.push(new THREE.Vector2(0.09 + 0.06 * (1 - t) + 0.03 * Math.sin(t * 9), t * h)); }
+  for (let i = 0; i <= 10; i++) { const t = i / 10; stemPts.push(new THREE.Vector2(0.055 + 0.03 * (1 - t) ** 2 + 0.012 * Math.sin(t * 11 + seed), t * h)); }
   const stem = new THREE.LatheGeometry(stemPts, 8);
   displace(stem, (p) => { p.x += bend * (p.y / h) ** 2; });
-  const capPts: THREE.Vector2[] = [];
-  const flat = r.range(0.35, 0.8);
-  for (let i = 0; i <= 10; i++) { const a = (i / 10) * Math.PI * 0.5; capPts.push(new THREE.Vector2(Math.sin(a) * capR + 0.001, Math.cos(a) * capR * flat)); }
-  capPts.reverse();
-  capPts.push(new THREE.Vector2(capR * 0.9, -0.05), new THREE.Vector2(0.05, -0.02));
-  const cap = new THREE.LatheGeometry(capPts, 14);
-  displace(cap, (p) => { p.y += Math.sin(Math.atan2(p.z, p.x) * 5 + seed) * 0.02; p.x += bend; p.y += h - 0.02; });
-  const spotSeed = seed * 3.1;
-  const parts = [
-    paint(stem, (p) => mix(C(0xb8b0a0), C(0x5a5048), 1 - p.y / h), (p) => (p.y > h * 0.8 ? 0.15 : 0)),
-    paint(cap, (p) => {
-      const spot = fbm(p.x * 9 + spotSeed, p.z * 9, 2, 3) > 0.62;
-      return spot ? pal.capGlow.clone() : mix(pal.cap, pal.cap.clone().multiplyScalar(0.4), (h - p.y) * 3);
-    }, (p, n) => {
-      const spot = fbm(p.x * 9 + spotSeed, p.z * 9, 2, 3) > 0.62;
-      return spot ? 0.55 : n.y < -0.3 ? 0.55 : 0.04; // glowing gills underneath, dim spots on top (keeps caps from reading as enemies)
-    }, (p) => Math.min(1, p.y / h) * 0.35),
-  ];
+  const ivory = C(0xe6dccb), ivoryDeep = C(0x8a7e70), spore = C(0xb8c4c2), sporeTip = C(0xdfe8e6);
+  parts.push(paint(stem, (p) => mix(ivoryDeep, ivory, Math.min(1, p.y / h * 1.3)), () => 0, (p) => Math.min(1, p.y / h) * 0.3));
+  const top = new THREE.Vector3(bend, h + ves * 0.6, 0);
+  const vesicle = new THREE.IcosahedronGeometry(ves, 2);
+  vesicle.translate(top.x, top.y, top.z);
+  parts.push(paint(vesicle, () => ivory.clone(), () => 0.05, () => 0.35));
+  // spore chains radiate from the upper ~2/3 of the vesicle, drooping a little under their own weight
+  const chains = r.int(16, 24);
+  const dir = new THREE.Vector3();
+  for (let c = 0; c < chains; c++) {
+    const u = r.range(0, 1), phi = r.angle();
+    const theta = Math.acos(1 - u * 1.35); // biased to the top
+    dir.set(Math.sin(theta) * Math.cos(phi), Math.cos(theta), Math.sin(theta) * Math.sin(phi));
+    const beads = r.int(3, 7), br = r.range(0.032, 0.045);
+    for (let b = 0; b < beads; b++) {
+      const d = ves + br * (1.2 + b * 1.85);
+      const bead = new THREE.IcosahedronGeometry(br * (1 - b * 0.06), 1);
+      const droop = (d - ves) * (d - ves) * 0.9;
+      bead.translate(top.x + dir.x * d, top.y + dir.y * d - droop, top.z + dir.z * d);
+      parts.push(paint(bead, () => mix(spore, sporeTip, b / beads), () => (b === beads - 1 ? 0.12 : 0.03), () => 0.45));
+    }
+  }
+  return merge(parts);
+}
+
+function candidaHyphae(r: Rng, seed: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const cream = C(0xeee4d2), deep = C(0x9a8a74);
+  // grow a few branching chains of oval cells from the base
+  const grow = (x: number, y: number, z: number, ax: number, ay: number, az: number, depth: number, n: number) => {
+    for (let i = 0; i < n; i++) {
+      const len = r.range(0.16, 0.24) * (1 - depth * 0.15), rad = len * 0.38;
+      const cell = new THREE.SphereGeometry(1, 10, 7);
+      cell.scale(rad, len * 0.55, rad);
+      // orient along the growth axis
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(ax, ay, az).normalize());
+      cell.applyQuaternion(q);
+      const cx = x + ax * len * 0.5, cy = y + ay * len * 0.5, cz = z + az * len * 0.5;
+      cell.translate(cx, cy, cz);
+      const hgt = cy;
+      parts.push(paint(cell, () => mix(deep, cream, Math.min(1, 0.35 + hgt * 0.9)), () => 0.03, () => Math.min(1, hgt) * 0.4));
+      x += ax * len * 0.92; y += ay * len * 0.92; z += az * len * 0.92;
+      // a round bud (blastoconidium) at some joints
+      if (r.chance(0.35)) {
+        const bud = new THREE.IcosahedronGeometry(rad * 0.75, 1);
+        const s = r.chance(0.5) ? 1 : -1;
+        bud.translate(x + az * rad * 1.3 * s, y + rad * 0.3, z - ax * rad * 1.3 * s);
+        parts.push(paint(bud, () => cream.clone(), () => 0.06, () => 0.4));
+      }
+      // wander + gravity, branch now and then
+      ax += r.range(-0.35, 0.35); az += r.range(-0.35, 0.35); ay += r.range(-0.25, 0.1) - depth * 0.08;
+      const l = Math.hypot(ax, ay, az); ax /= l; ay /= l; az /= l;
+      if (depth < 2 && r.chance(0.3)) grow(x, y, z, ax + r.range(-0.8, 0.8), ay * 0.8, az + r.range(-0.8, 0.8), depth + 1, r.int(2, 4));
+    }
+  };
+  const stems = r.int(2, 4);
+  for (let k = 0; k < stems; k++) {
+    const a = r.angle();
+    grow(Math.cos(a) * 0.12, 0, Math.sin(a) * 0.12, Math.cos(a) * 0.45, 1, Math.sin(a) * 0.45, 0, r.int(4, 7));
+  }
+  void seed;
   return merge(parts);
 }
 
@@ -389,7 +476,9 @@ export function pitVariant(pal: PropPalette, seed: number): THREE.BufferGeometry
 }
 
 /** Spleen white-pulp follicle: a pale, lumpy ball of lymphocytes wrapped around a central arteriole. */
-export function follicleVariant(_pal: PropPalette, seed: number): THREE.BufferGeometry {
+export function follicleVariant(pal: PropPalette, seed: number): THREE.BufferGeometry {
+  if (pal.organ === 'glasshollow') return alveolarSac(seed);
+  if (pal.organ === 'caldera') return pustule(seed);
   const r = new Rng(seed);
   const parts: THREE.BufferGeometry[] = [];
   const core = new THREE.IcosahedronGeometry(0.75, 3);
@@ -410,6 +499,67 @@ export function follicleVariant(_pal: PropPalette, seed: number): THREE.BufferGe
   // the central arteriole entering from the floor
   const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(1.4, 0.02, 0.3), new THREE.Vector3(0.9, 0.12, 0.15), new THREE.Vector3(0.45, 0.35, 0)]);
   parts.push(paint(new THREE.TubeGeometry(curve, 12, 0.07, 6), () => C(0xb0182a), () => 0.15));
+  return merge(parts);
+}
+
+/** Lung alveolar sac: a bunch of thin-walled air sacs (like grapes) at the end of a bronchiole, wrapped in a
+ *  red capillary net — this is where oxygen crosses into the blood. */
+function alveolarSac(seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  const centres: THREE.Vector3[] = [];
+  const n = r.int(6, 9);
+  for (let k = 0; k < n; k++) {
+    const a = k * 2.39996 + r.range(-0.3, 0.3), e = r.range(0.15, 1.0);
+    const d = k === 0 ? 0 : r.range(0.45, 0.7);
+    centres.push(new THREE.Vector3(Math.cos(a) * d * Math.cos(e), 0.55 + Math.sin(e) * d * 0.8, Math.sin(a) * d * Math.cos(e)));
+  }
+  for (const c of centres) {
+    const rad = r.range(0.34, 0.46);
+    const s = new THREE.IcosahedronGeometry(rad, 3);
+    displace(s, (p) => { const l = p.length(); p.multiplyScalar(1 + (fbm(p.x * 5 + c.x, p.y * 5 + c.z, 2, seed) - 0.5) * 0.12 / Math.max(0.2, l)); });
+    s.translate(c.x, c.y, c.z);
+    // thin pink wall, darker in the creases where sacs meet; the faint glow is light passing through the thin wall
+    parts.push(paint(s, (p, nn) => mix(C(0x9a4a5a), C(0xf0b4bc), 0.5 + nn.y * 0.35 + (fbm(p.x * 7, p.z * 7 + p.y * 5, 2, seed) - 0.5) * 0.4),
+      () => 0.06));
+  }
+  // capillary net hugging the sacs
+  for (let k = 0; k < 7; k++) {
+    const c = centres[r.int(0, centres.length - 1)], a0 = r.angle();
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i < 6; i++) {
+      const a = a0 + i * 0.5, e = -0.2 + i * 0.25;
+      pts.push(new THREE.Vector3(c.x + Math.cos(a) * Math.cos(e) * 0.45, c.y + Math.sin(e) * 0.45, c.z + Math.sin(a) * Math.cos(e) * 0.45));
+    }
+    parts.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, 0.028, 5), () => C(0xb01628), () => 0.12));
+  }
+  // the bronchiole feeding the sac, entering from the floor
+  const b = new THREE.CatmullRomCurve3([new THREE.Vector3(1.6, 0.03, -0.4), new THREE.Vector3(1.0, 0.16, -0.2), new THREE.Vector3(0.35, 0.4, 0)]);
+  parts.push(paint(new THREE.TubeGeometry(b, 12, 0.13, 8), (p) => mix(C(0x8a3a48), C(0xd88a98), p.y * 2)));
+  return merge(parts);
+}
+
+/** Inflamed tissue: a swollen red mound with a creamy pus head — white cells that died fighting the infection. */
+function pustule(seed: number): THREE.BufferGeometry {
+  const r = new Rng(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  const base = new THREE.SphereGeometry(1, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  displace(base, (p) => {
+    const n = fbm(p.x * 2.5 + seed, p.z * 2.5, 3, seed);
+    p.x *= 1.05 + n * 0.25; p.z *= 1.05 + n * 0.25; p.y = p.y * 0.62 + 0.02;
+  });
+  parts.push(paint(base, (p, nn) => mix(C(0x5a0e0a), C(0xc8402a), p.y * 1.6 + (1 - nn.y) * 0.2 + (fbm(p.x * 6, p.z * 6, 2, seed) - 0.5) * 0.4),
+    (p) => (p.y > 0.42 ? 0.18 : 0.03)));
+  const head = new THREE.IcosahedronGeometry(0.38, 3);
+  displace(head, (p) => { p.y *= 0.8; });
+  head.translate(r.range(-0.1, 0.1), 0.6, r.range(-0.1, 0.1));
+  parts.push(paint(head, (p, nn) => mix(C(0xa88a3a), C(0xe8d498), 0.5 + nn.y * 0.4), () => 0.08));
+  // dilated capillaries around the swelling (why inflamed skin turns red and warm)
+  for (let k = 0; k < 5; k++) {
+    const a = r.angle(), pts: THREE.Vector3[] = [];
+    for (let i = 0; i < 5; i++) { const d = 0.35 + i * 0.32; pts.push(new THREE.Vector3(Math.cos(a + i * 0.25) * d, Math.max(0.02, 0.62 * Math.cos(Math.min(1.5, d * 1.1)) * (1 - d * 0.35)) + 0.02, Math.sin(a + i * 0.25) * d)); }
+    parts.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.035, 5), () => C(0xd01a22), () => 0.3));
+  }
   return merge(parts);
 }
 
