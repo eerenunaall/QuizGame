@@ -37,7 +37,8 @@ export class Environment {
   private m4ao = new THREE.Matrix4();
   private lightTimer = 0;
   private ao!: THREE.InstancedMesh;
-  private cells: THREE.InstancedMesh | null = null;
+  /** the old background red cells; the blood-flow system may hide them */
+  cells: THREE.InstancedMesh | null = null;
   private cellData: Float32Array | null = null; // x, y, z, spinX, spinZ, phase, speed, size
   private cellM4 = new THREE.Matrix4(); private cellQ = new THREE.Quaternion(); private cellE = new THREE.Euler();
   private cellS = new THREE.Vector3(); private cellT = new THREE.Vector3();

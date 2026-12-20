@@ -6,8 +6,10 @@ import { createRequire } from 'node:module';
 import { preview } from 'vite';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const server = await preview({ preview: { port: 4174, strictPort: true }, logLevel: 'silent' });
-const base = 'http://localhost:4174/';
+// E2E_PORT lets several checkouts run their e2e at the same time
+const port = +(process.env.E2E_PORT ?? 4174);
+const server = await preview({ preview: { port, strictPort: true }, logLevel: 'silent' });
+const base = `http://localhost:${port}/`;
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const errors = [];
 let failed = 0;
