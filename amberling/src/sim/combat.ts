@@ -54,6 +54,7 @@ function continuous(w: World, a: OwnedAbility, dt: number) {
         for (let k = 0; k < n; k++) {
           const ang = a.rt.a + (k / n) * Math.PI * 2;
           const sx = p.x + Math.cos(ang) * R, sy = p.y + Math.sin(ang) * R;
+          if (w.orbs.length < 256) w.orbs.push(sx, sy, seedR, a.gidx);
           w.grid.query(sx, sy, seedR + 1, (j) => {
             if (E.hp[j] <= 0 || E.cdA[j] > 0) return;
             const rr = seedR + E.radius[j];

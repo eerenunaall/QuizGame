@@ -20,6 +20,7 @@ await page.waitForFunction(() => window.__ready === true, null, { timeout: 12000
 const t0 = Date.now();
 for (let i = 0; i < +frames; i++) {
   await page.evaluate(([n]) => window.__step(n, 1 / 60), [+steps]);
+  if (process.env.WAIT) await page.waitForTimeout(+process.env.WAIT);
   await page.screenshot({ timeout: 180000, path: `${out}/f${String(i).padStart(4, '0')}.png` });
 }
 console.log(`captured ${frames} frames in ${((Date.now() - t0) / 1000).toFixed(1)}s`);

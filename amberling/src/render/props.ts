@@ -200,7 +200,7 @@ export function mushroomVariant(pal: PropPalette, seed: number): THREE.BufferGeo
       return spot ? pal.capGlow.clone() : mix(pal.cap, pal.cap.clone().multiplyScalar(0.4), (h - p.y) * 3);
     }, (p, n) => {
       const spot = fbm(p.x * 9 + spotSeed, p.z * 9, 2, 3) > 0.62;
-      return spot ? 1 : n.y < -0.3 ? 0.55 : 0.08; // glowing gills underneath
+      return spot ? 0.55 : n.y < -0.3 ? 0.55 : 0.04; // glowing gills underneath, dim spots on top (keeps caps from reading as enemies)
     }, (p) => Math.min(1, p.y / h) * 0.35),
   ];
   return merge(parts);

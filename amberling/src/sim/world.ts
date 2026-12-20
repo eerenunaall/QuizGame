@@ -72,6 +72,8 @@ export class World {
   bosses: Boss[] = [];
   buds: Bud[] = [];
   beams: BeamVis[] = [];
+  /** orbiting seeds this tick, flat [x, y, r, abilityIndex]* (presentation only) */
+  orbs: number[] = [];
   time = 0;
   tick = 0;
   stamp = 1;
@@ -267,6 +269,7 @@ export class World {
     for (const b of this.bosses) b.savePrev();
 
     this.grid.rebuild(E.x, E.y, E.count);
+    this.orbs.length = 0;
     this.updatePlayer(dt);
     this.updateDirector(dt);
     this.updateEnemies(dt);

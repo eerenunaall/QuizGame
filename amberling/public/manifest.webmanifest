@@ -1,0 +1,10 @@
+{
+  "name": "AMBERLING",
+  "short_name": "Amberling",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#07080c",
+  "theme_color": "#1a0c04",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

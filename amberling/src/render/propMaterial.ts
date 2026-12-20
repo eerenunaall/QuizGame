@@ -68,7 +68,7 @@ export function makePropMaterial(opts: { roughness?: number; metalness?: number;
         varying vec3 vWPos;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float pulse = 0.75 + 0.25 * sin(uTime * 1.3 + vWPos.x * 0.7 + vWPos.z * 0.5);
-        totalEmissiveRadiance += diffuseColor.rgb * uGlowTint * vGlow * pulse * uGlowPulse * 2.6;`);
+        totalEmissiveRadiance += diffuseColor.rgb * uGlowTint * vGlow * pulse * uGlowPulse * 1.7;`);
   };
   m.customProgramCacheKey = () => 'prop-' + glow.getHexString() + (opts.roughness ?? 0.85);
   return m;

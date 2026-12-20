@@ -287,7 +287,7 @@ export class CreatureRenderer {
           // hit reaction: swell
           transformed *= 1.0 + aFx.x * 0.18;`);
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vFlash; varying float vElite; varying float vPart;')
+        .replace('#include <common>', '#include <common>\nuniform float uTime; varying float vFlash; varying float vElite; varying float vPart;')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           totalEmissiveRadiance += vec3(1.0, 0.95, 0.9) * vFlash * 1.4;
           totalEmissiveRadiance += diffuseColor.rgb * step(2.5, vPart) * step(vPart, 3.5) * 0.35; // eyes catch light

@@ -147,7 +147,7 @@ export class Environment {
       this.meshes.set(type, list);
     }
     // puddles get a proper mirror-ish material
-    const puddleMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(biome.fog).multiplyScalar(0.6), roughness: 0.02, metalness: 0.2, envMapIntensity: 2.2, transparent: true, opacity: 0.88, depthWrite: false });
+    const puddleMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(biome.fog).lerp(new THREE.Color(biome.moss), 0.3).multiplyScalar(1.5), roughness: 0.03, metalness: 0.1, envMapIntensity: 3, transparent: true, opacity: 0.5, depthWrite: false });
     const pList: THREE.InstancedMesh[] = [];
     for (let i = 0; i < 3; i++) {
       const im = new THREE.InstancedMesh(puddleVariant(77 + i * 13), puddleMat, 60);
@@ -224,6 +224,17 @@ export class Environment {
       a[i * 3] = x; a[i * 3 + 1] = y; a[i * 3 + 2] = z;
     }
     p.needsUpdate = true;
+  }
+
+  dispose() {
+    this.group.parent?.remove(this.group);
+    this.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+      const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+      if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
+    });
+    this.envMap.dispose();
   }
 
   setGlowPulse(v: number) { this.groundUniforms.uGlowPulse.value = v; propUniforms.uGlowPulse.value = v; }
