@@ -16,7 +16,7 @@ export interface CharacterDef {
 }
 
 export const CHARACTERS: CharacterDef[] = [
-  { id: 'pip', startAbility: 'spit', baseHp: 100, baseSpeed: 5.2, baseMass: 10, stats: {}, splitCost: 0.5, defaultSkin: 'amber', unlock: null,
+  { id: 'pip', startAbility: 'spit', baseHp: 120, baseSpeed: 5.2, baseMass: 10, stats: {}, splitCost: 0.5, defaultSkin: 'amber', unlock: null,
     name: { en: 'Pip', tr: 'Pip' }, desc: { en: 'A curious drop of amber. Balanced, hungry, adorable.', tr: 'Meraklı bir kehribar damlası. Dengeli, aç, sevimli.' } },
   { id: 'molasses', startAbility: 'pulse', baseHp: 150, baseSpeed: 4.6, baseMass: 14, stats: { armor: 1, knockback: 0.25, moveSpeed: -0.05 }, splitCost: 0.45, defaultSkin: 'molasses', unlock: 'q_survive5',
     name: { en: 'Molasses', tr: 'Pekmez' }, desc: { en: 'Thick, slow and very hard to move. Heavy body slams.', tr: 'Koyu, yavaş ve yerinden oynatması çok zor. Ağır gövde darbeleri.' } },

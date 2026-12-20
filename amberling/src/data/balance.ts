@@ -5,7 +5,7 @@
 import type { L } from './abilities.ts';
 import type { Stats } from './mutations.ts';
 
-export const BALANCE_VERSION = 'b7';
+export const BALANCE_VERSION = 'b8';
 
 export const RUN = {
   bossTimes: [270, 540, 810] as const, // 4:30, 9:00, 13:30
@@ -23,7 +23,7 @@ export const RUN = {
 };
 
 export const PLAYER = {
-  invuln: 0.32,
+  invuln: 0.45,
   accelSmall: 22,
   accelLarge: 9,
   baseRadius: 0.62,
@@ -54,11 +54,11 @@ export function xpForLevel(level: number): number {
 }
 
 export function enemyHpMul(t: number): number {
-  return 1 + t / 210 + (t / 720) ** 2;
+  return 1 + t / 300 + (t / 650) ** 2;
 }
 
 export function enemyDmgMul(t: number): number {
-  return 1 + t / 520;
+  return 1 + t / 700;
 }
 
 export interface Phase {
