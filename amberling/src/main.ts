@@ -666,8 +666,18 @@ if (params.has('autoplay') || params.has('play')) {
   startRun(mode, params.get('seed') ?? 'demo');
 }
 
-const hooks = window as unknown as { __step: (n: number, dt: number) => void; __ready: boolean; __state: () => unknown };
+const hooks = window as unknown as { __step: (n: number, dt: number) => void; __ready: boolean; __state: () => unknown; __perf: () => unknown };
 hooks.__step = (n: number, dt: number) => { for (let i = 0; i < n; i++) frame(dt, i === n - 1); };
+// QA: what one rendered frame costs on the CPU side of the renderer (draw calls, triangles, live programs)
+hooks.__perf = () => {
+  const info = stage.renderer.info;
+  info.autoReset = false; info.reset();
+  frame(1 / 60, true);
+  const r = { calls: info.render.calls, triangles: info.render.triangles, points: info.render.points, lines: info.render.lines,
+    programs: info.programs?.length ?? 0, geometries: info.memory.geometries, textures: info.memory.textures, enemies: world?.enemies.count ?? 0 };
+  info.autoReset = true;
+  return r;
+};
 hooks.__state = () => ({ state, time: world?.time ?? 0, level: world?.player.level ?? 0, kills: world?.run.kills ?? 0, enemies: world?.enemies.count ?? 0, hp: world?.player.hp ?? 0, quality: quality.name });
 frame(1 / 60);
 hooks.__ready = true;
